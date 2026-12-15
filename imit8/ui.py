@@ -236,16 +236,23 @@ def _apply_vibrancy(widget, radius: float = 20.0, margin: float = 12.0) -> bool:
         window.setBackgroundColor_(NSColor.clearColor())
         window.setHasShadow_(True)
         content = window.contentView()
+        parent = content.superview()
+        if parent is None:
+            return False
         vev = getattr(widget, "_vev", None)
         if vev is None:
-            vev = NSVisualEffectView.alloc().initWithFrame_(content.bounds())
+            vev = NSVisualEffectView.alloc().initWithFrame_(content.frame())
             vev.setMaterial_(NSVisualEffectMaterialHUDWindow)
             vev.setBlendingMode_(NSVisualEffectBlendingModeBehindWindow)
             vev.setState_(NSVisualEffectStateActive)
             vev.setAutoresizingMask_(NSViewWidthSizable | NSViewHeightSizable)
-            content.addSubview_positioned_relativeTo_(vev, NSWindowBelow, None)
+            parent.addSubview_positioned_relativeTo_(vev, NSWindowBelow, content)
             widget._vev = vev
+        else:
+            vev.setFrame_(content.frame())
         w, h = widget.width(), widget.height()
+        if w <= 2 * margin or h <= 2 * margin:
+            return True
         mask = NSImage.alloc().initWithSize_((w, h))
         mask.lockFocus()
         NSColor.blackColor().set()
@@ -365,7 +372,11 @@ class Hotkey(QObject):
                 "f20": getattr(keyboard.Key, "f20", keyboard.Key.caps_lock),
             }
             tokens = parse_keybind(self._keybind)
-            chord_keys = [key_map[t] for t in tokens if t in key_map] or [keyboard.Key.caps_lock]
+            self._listener = keyboard.Listener(on_press=self._on_press, on_release=self._on_release)
+            chord_keys = [
+                self._listener.canonical(key_map[t]) for t in tokens if t in key_map
+            ] or [self._listener.canonical(keyboard.Key.caps_lock)]
+            esc_key = self._listener.canonical(keyboard.Key.esc)
             self._hotkey = keyboard.HotKey(keyboard.HotKey.parse(HOTKEY), self.combo.emit)
             self._chord = ModifierChord(chord_keys, self.triggered.emit, grace=0.35)
             self._ptt = HoldToTalk(
@@ -374,10 +385,9 @@ class Hotkey(QObject):
                 self.voice_stop.emit,
                 hold_threshold=0.38,
             )
-            self._double_esc = DoubleEscapeDetector(keyboard.Key.esc, self.emergency_stop.emit)
+            self._double_esc = DoubleEscapeDetector(esc_key, self.emergency_stop.emit)
             self._poll = QTimer(self, interval=40, timeout=self._ptt.poll)
             self._poll.start()
-            self._listener = keyboard.Listener(on_press=self._on_press, on_release=self._on_release)
             self._listener.daemon = True
             self._listener.start()
         except Exception:  # noqa: BLE001 - e.g. missing accessibility permission
@@ -1309,10 +1319,16 @@ class Spotlight(QWidget):
         screen = _screen_at(QCursor.pos()).geometry()
         self.move(screen.center().x() - self.width() // 2, int(screen.y() + screen.height() * 0.22))
         self.refresh_monitors()
+        if self.layout() is not None:
+            self.layout().activate()
+        self.resize(max(680, self.width()), self.sizeHint().height())
         self.showNormal()
         if not self._glass and _apply_vibrancy(self):
             self._glass = True
+            self.clearMask()
             self.setStyleSheet(_style(glass=True))  # let the material show through
+        elif self._glass:
+            _apply_vibrancy(self)
         _join_active_space(self)
         self.raise_()
         self.activateWindow()

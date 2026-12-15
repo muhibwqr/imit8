@@ -333,10 +333,35 @@ def create_screen_canvas(state: OverlayState | None = None):
             self._timer.stop()
             self.hide()
 
+        def _configure_macos_window(self) -> None:
+            if platform.system() != "Darwin":
+                return
+            try:
+                import objc  # noqa: PLC0415
+                from AppKit import (  # noqa: PLC0415
+                    NSColor,
+                    NSWindowCollectionBehaviorCanJoinAllSpaces,
+                )
+
+                view = objc.objc_object(c_void_p=int(self.winId()))
+                window = view.window()
+                if window is None:
+                    return
+                window.setIgnoresMouseEvents_(True)
+                window.setOpaque_(False)
+                window.setBackgroundColor_(NSColor.clearColor())
+                window.setHasShadow_(False)
+                window.setCollectionBehavior_(
+                    window.collectionBehavior() | NSWindowCollectionBehaviorCanJoinAllSpaces
+                )
+            except Exception:  # noqa: BLE001 - Qt flags still apply
+                pass
+
         def _ensure_running(self) -> None:
             self._fit_screens()
             if not self.isVisible():
                 self.show()
+                self._configure_macos_window()
             if not self._timer.isActive():
                 self._last_tick = time.monotonic()
                 self._timer.start()
