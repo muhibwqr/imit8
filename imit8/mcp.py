@@ -30,6 +30,19 @@ TOOLS: list[dict[str, Any]] = [
         },
     },
     {
+        "name": "imit8_guide",
+        "description": (
+            "Guide mode (Clicky + Skydive): inspect the user's screen, answer a question, "
+            "and return visual overlay annotations (point/circle/arrow/callout) without "
+            "touching their mouse or keyboard."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {"question": {"type": "string"}},
+            "required": ["question"],
+        },
+    },
+    {
         "name": "imit8_replay",
         "description": "Replay a recorded flow by id — no model calls, sub-second.",
         "inputSchema": {
@@ -99,6 +112,7 @@ TOOLS: list[dict[str, Any]] = [
 
 HANDLERS: dict[str, Callable[..., Any]] = {
     "imit8_run": lambda task: api.run(task),
+    "imit8_guide": lambda question: api.guide(question),
     "imit8_replay": lambda flow_id: api.replay(flow_id),
     "imit8_flows": api.flows,
     "imit8_forget": lambda flow_id: api.forget(flow_id),

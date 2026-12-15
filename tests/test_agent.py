@@ -310,7 +310,10 @@ def test_click_element_resolves_to_raw_coords_and_replays(tmp_path):
 
     assert computer.actions == [("click_at", 50, 60)]
     trace = agent.store.find("click b").trace
-    assert trace[0] == {"name": "click_at", "arguments": {"x": 50, "y": 60}}
+    assert trace[0] == {
+        "name": "click_at",
+        "arguments": {"x": 50, "y": 60, "role": "AXButton", "label": "B"},
+    }
 
 
 def test_batch_aborts_when_the_frontmost_window_changes(tmp_path):

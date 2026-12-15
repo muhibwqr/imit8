@@ -27,6 +27,13 @@ class Config:
     verify_done: bool = True
     reasoning_effort: str = "low"  # gemini's thinking tokens are the "wait" — keep them small
     fallback_model: str = ""  # swap to this once if the primary model errors mid-run
+    cursor_speed: str = "fast"  # slow | normal | fast | instant
+    overlay_theme: str = "midnight"  # midnight | neon | amber | paper
+    self_heal_replay: bool = True
+    voice_enabled: bool = False
+    tts_backend: str = "auto"  # auto | say | espeak | openai | none
+    stt_model: str = "whisper-1"
+    openai_api_key: str = ""
     extra_headers: dict[str, str] = field(default_factory=dict)
 
     @classmethod
@@ -37,8 +44,13 @@ class Config:
         dotenv = _dotenv()
         env_map = {
             "api_key": os.environ.get("OPENROUTER_API_KEY") or dotenv.get("OPENROUTER_API_KEY"),
+            "openai_api_key": os.environ.get("OPENAI_API_KEY") or dotenv.get("OPENAI_API_KEY"),
             "model": os.environ.get("IMIT8_MODEL") or dotenv.get("IMIT8_MODEL"),
             "base_url": os.environ.get("IMIT8_BASE_URL") or dotenv.get("IMIT8_BASE_URL"),
+            "cursor_speed": os.environ.get("IMIT8_CURSOR_SPEED")
+            or dotenv.get("IMIT8_CURSOR_SPEED"),
+            "overlay_theme": os.environ.get("IMIT8_OVERLAY_THEME")
+            or dotenv.get("IMIT8_OVERLAY_THEME"),
         }
         data.update({k: v for k, v in env_map.items() if v})
         known = {f for f in cls.__dataclass_fields__}
@@ -57,6 +69,11 @@ class Config:
                 "verify_done": self.verify_done,
                 "reasoning_effort": self.reasoning_effort,
                 "fallback_model": self.fallback_model,
+                "cursor_speed": self.cursor_speed,
+                "overlay_theme": self.overlay_theme,
+                "self_heal_replay": self.self_heal_replay,
+                "voice_enabled": self.voice_enabled,
+                "tts_backend": self.tts_backend,
             }
         )
         CONFIG_PATH.write_text(json.dumps(payload, indent=2))

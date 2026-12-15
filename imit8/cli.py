@@ -38,6 +38,19 @@ def cmd_fast(args: argparse.Namespace) -> int:
     return 0 if result.status == "success" else 1
 
 
+def cmd_guide(args: argparse.Namespace) -> int:
+    agent = Agent()
+    result = agent.guide(" ".join(args.question), _print_event)
+    print(f"\n{result.summary} ({len(result.trace)} annotations, {result.duration:.1f}s)")
+    return 0 if result.status == "success" else 1
+
+
+def cmd_studio(args: argparse.Namespace) -> int:
+    from .studio import serve_studio  # noqa: PLC0415
+
+    return serve_studio(host=args.host, port=args.port)
+
+
 def cmd_flows(_: argparse.Namespace) -> int:
     store = FlowStore()
     flows = store.all_flows()
@@ -146,8 +159,15 @@ def cmd_config(args: argparse.Namespace) -> int:
     if args.api_key:
         config.api_key = args.api_key
         config.save_api_key()
+    if args.speed:
+        config.cursor_speed = args.speed
+    if args.theme:
+        config.overlay_theme = args.theme
     config.save()
-    print(f"model: {config.model}\nbase_url: {config.base_url}")
+    print(
+        f"model: {config.model}\nbase_url: {config.base_url}\n"
+        f"cursor_speed: {config.cursor_speed}\noverlay_theme: {config.overlay_theme}"
+    )
     print("api key: " + ("set" if config.api_key else "missing (set OPENROUTER_API_KEY)"))
     return 0
 
@@ -176,6 +196,19 @@ def build_parser() -> argparse.ArgumentParser:
     fast.add_argument("task", nargs="+")
     fast.set_defaults(func=cmd_fast)
 
+    guide = sub.add_parser(
+        "guide", help="Guide mode (Clicky + Skydive): see screen, annotate, answer — never click"
+    )
+    guide.add_argument("question", nargs="+")
+    guide.set_defaults(func=cmd_guide)
+
+    studio = sub.add_parser(
+        "studio", help="launch the local web control center & interactive overlay studio"
+    )
+    studio.add_argument("--host", default="127.0.0.1")
+    studio.add_argument("--port", type=int, default=8765)
+    studio.set_defaults(func=cmd_studio)
+
     flows = sub.add_parser("flows", help="list recorded flows and their run counts")
     flows.set_defaults(func=cmd_flows)
 
@@ -190,6 +223,12 @@ def build_parser() -> argparse.ArgumentParser:
     config = sub.add_parser("config", help="show/write config")
     config.add_argument(
         "--api-key", metavar="KEY", help="store an OpenRouter key in ~/.imit8/config.json"
+    )
+    config.add_argument(
+        "--speed", choices=["slow", "normal", "fast", "instant"], help="cursor movement speed"
+    )
+    config.add_argument(
+        "--theme", choices=["midnight", "neon", "amber", "paper"], help="overlay color theme"
     )
     config.set_defaults(func=cmd_config)
 

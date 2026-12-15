@@ -83,6 +83,20 @@ def run(task: str, *, agent: Agent | None = None) -> dict[str, Any]:
     }
 
 
+def guide(question: str, *, agent: Agent | None = None) -> dict[str, Any]:
+    """Guide (Clicky + Skydive) mode: inspect the screen, draw annotations, never click."""
+    agent = agent or Agent()
+    result = agent.guide(question)
+    return {
+        "mode": result.mode,
+        "status": result.status,
+        "answer": result.summary,
+        "annotations": result.trace,
+        "steps": result.steps,
+        "duration": round(result.duration, 3),
+    }
+
+
 def replay(flow_id: int, *, agent: Agent | None = None) -> dict[str, Any]:
     """Re-fire a flow's recorded actions with no model calls at all."""
     agent = agent or Agent()

@@ -37,10 +37,24 @@ class ScopeRegion:
         return self.rect
 
 
+CURSOR_SPEEDS: dict[str, float] = {
+    "slow": 0.45,
+    "normal": 0.18,
+    "fast": 0.04,
+    "instant": 0.0,
+}
+
+
 class Computer:
-    def __init__(self, target_width: int = 1280, action_delay: float = 0.15) -> None:
+    def __init__(
+        self,
+        target_width: int = 1280,
+        action_delay: float = 0.15,
+        cursor_speed: str = "fast",
+    ) -> None:
         self.target_width = target_width
         self.action_delay = action_delay
+        self.cursor_speed = cursor_speed if cursor_speed in CURSOR_SPEEDS else "fast"
         self.scope = None  # anything with .bounds() -> (x, y, w, h) in logical coords
         self._scale = 1.0
         self._backing = 1.0  # raw capture pixels per logical point (2.0 on retina)
@@ -48,6 +62,14 @@ class Computer:
         self._region: tuple[int, int, int, int] | None = None  # logical, for clamping
         self._pyautogui = None
         self._sct = None
+
+    @property
+    def move_duration(self) -> float:
+        return CURSOR_SPEEDS.get(self.cursor_speed, 0.04)
+
+    def to_logical(self, x: float, y: float) -> tuple[int, int]:
+        """Public alias mapping model screenshot coords -> logical screen points."""
+        return self._to_physical(x, y)
 
     @property
     def pyautogui(self):
@@ -157,16 +179,20 @@ class Computer:
 
     def move(self, x: float, y: float) -> None:
         px, py = self._to_physical(x, y)
-        self.pyautogui.moveTo(px, py, duration=0.1)
+        self.pyautogui.moveTo(px, py, duration=self.move_duration)
 
     def click_at(self, x: float, y: float) -> None:
         """Click logical screen coords directly — the fast loop's elements are
         already in logical space, so no screenshot transform applies."""
+        if self.move_duration > 0:
+            self.pyautogui.moveTo(int(x), int(y), duration=self.move_duration)
         self.pyautogui.click(int(x), int(y))
         time.sleep(self.action_delay)
 
     def click(self, x: float, y: float, button: str = "left", clicks: int = 1) -> None:
         px, py = self._to_physical(x, y)
+        if self.move_duration > 0:
+            self.pyautogui.moveTo(px, py, duration=self.move_duration)
         self.pyautogui.click(px, py, button=button, clicks=clicks, interval=0.05)
         time.sleep(self.action_delay)
 
@@ -179,8 +205,9 @@ class Computer:
     def drag(self, x1: float, y1: float, x2: float, y2: float) -> None:
         sx, sy = self._to_physical(x1, y1)
         ex, ey = self._to_physical(x2, y2)
-        self.pyautogui.moveTo(sx, sy)
-        self.pyautogui.dragTo(ex, ey, duration=0.3, button="left")
+        drag_dur = max(0.12, self.move_duration * 1.5) if self.move_duration > 0 else 0.12
+        self.pyautogui.moveTo(sx, sy, duration=self.move_duration)
+        self.pyautogui.dragTo(ex, ey, duration=drag_dur, button="left")
         time.sleep(self.action_delay)
 
     def type_text(self, text: str) -> None:

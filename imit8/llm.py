@@ -158,6 +158,39 @@ TOOLS: list[dict[str, Any]] = [
     {
         "type": "function",
         "function": {
+            "name": "annotate",
+            "description": (
+                "Draw a live visual overlay on the user's screen without moving their mouse: "
+                "'point' glides the buddy cursor to (x, y) with a label, 'circle' rings a UI "
+                "element, 'box' highlights a rectangle (x,y)-(x2,y2), 'arrow' draws an arrow "
+                "from (x,y) to (x2,y2), 'callout' displays floating on-screen text (supports "
+                "custom color/bg_color/text_color), and 'clear' clears the overlay."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "kind": {
+                        "type": "string",
+                        "enum": ["point", "circle", "box", "arrow", "callout", "clear"],
+                    },
+                    "x": {"type": "number"},
+                    "y": {"type": "number"},
+                    "x2": {"type": "number"},
+                    "y2": {"type": "number"},
+                    "radius": {"type": "number"},
+                    "label": {"type": "string"},
+                    "color": {"type": "string"},
+                    "bg_color": {"type": "string"},
+                    "text_color": {"type": "string"},
+                    "ttl": {"type": "number"},
+                },
+                "required": ["kind"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "done",
             "description": "The task is complete (or impossible). Always end with this.",
             "parameters": {
@@ -167,6 +200,35 @@ TOOLS: list[dict[str, Any]] = [
                     "summary": {"type": "string"},
                 },
                 "required": ["success", "summary"],
+            },
+        },
+    },
+]
+
+GUIDE_TOOLS: list[dict[str, Any]] = [
+    next(t for t in TOOLS if t["function"]["name"] == "annotate"),
+    {
+        "type": "function",
+        "function": {
+            "name": "answer",
+            "description": (
+                "Finish answering the user's question about their screen. Shows an on-screen "
+                "callout and optionally speaks the reply. Embed [POINT:x,y:label] or "
+                "[CIRCLE:x,y,r:label] tags or call annotate first to point at UI elements."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "text": {"type": "string"},
+                    "speak": {"type": "boolean"},
+                    "theme": {
+                        "type": "string",
+                        "enum": ["midnight", "neon", "amber", "paper"],
+                    },
+                    "text_color": {"type": "string"},
+                    "bg_color": {"type": "string"},
+                },
+                "required": ["text"],
             },
         },
     },

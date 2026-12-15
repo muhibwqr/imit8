@@ -44,11 +44,14 @@ from PySide6.QtWidgets import (
 
 from .agent import Agent, Event, Result
 from .calendar_view import CalendarWindow
+from .computer import CURSOR_SPEEDS
 from .config import HOME_DIR
 from .flows import Flow
-from .hotkey import ModifierChord
+from .hotkey import DoubleEscapeDetector, HoldToTalk, ModifierChord
+from .overlay import OVERLAY_THEMES, Annotation, OverlayState, create_screen_canvas
 from .schedule import Schedule, ScheduleStore
 from .scheduler import Scheduler
+from .voice import Recorder, Speaker, Transcriber, VoiceError
 from .windows import ScopedWindow, app_icon_png, frontmost_window
 
 ACCENT_FALLBACK = "#0a84ff"  # macOS default control accent
@@ -86,7 +89,9 @@ QPushButton#chip {{
     border: 1px solid rgba(255, 255, 255, 0.13);
     border-radius: 9px; padding: 8px 12px; font-size: 13px; text-align: left;
 }}
-QPushButton#chip:hover {{ background: rgba(255, 255, 255, 0.12); border-color: rgba(255, 255, 255, 0.28); }}
+QPushButton#chip:hover {{
+    background: rgba(255, 255, 255, 0.12); border-color: rgba(255, 255, 255, 0.28);
+}}
 QPushButton#chip:focus {{ border: 1px solid {accent}; background: rgba(255, 255, 255, 0.12); }}
 #upcoming {{ color: rgba(235, 238, 250, 0.55); font-size: 12px; }}
 QPushButton#ghost {{
@@ -102,6 +107,15 @@ QPushButton#stop {{
     border-radius: 8px; padding: 5px 11px; font-size: 12px;
 }}
 QPushButton#stop:hover {{ background: rgba(224, 85, 97, 0.26); }}
+QPushButton#pill {{
+    color: rgba(235, 238, 250, 0.65); background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 11px; padding: 4px 12px; font-size: 12px; font-weight: 500;
+}}
+QPushButton#pill:hover {{ background: rgba(255, 255, 255, 0.10); color: #f5f6fa; }}
+QPushButton#pill[active="true"] {{
+    color: #ffffff; background: {accent}; border-color: {accent};
+}}
 """
 
 
@@ -310,10 +324,13 @@ def app_icon() -> QIcon:
 
 
 class Hotkey(QObject):
-    """Global shortcuts that summon the spotlight from anywhere."""
+    """Global shortcuts: tap ctrl+option, double-tap scopes, hold talks, Esc×2 stops."""
 
     triggered = Signal()  # each bare ctrl+option tap
     combo = Signal()  # the full ctrl+option+space chord
+    emergency_stop = Signal()  # double-tap Escape anywhere
+    voice_start = Signal()  # hold ctrl+option past threshold
+    voice_stop = Signal()  # release held ctrl+option
 
     def start(self) -> bool:
         try:
@@ -322,7 +339,18 @@ class Hotkey(QObject):
             return False
         try:
             self._hotkey = keyboard.HotKey(keyboard.HotKey.parse(HOTKEY), self.combo.emit)
-            self._chord = ModifierChord([keyboard.Key.ctrl, keyboard.Key.alt], self.triggered.emit)
+            self._chord = ModifierChord(
+                [keyboard.Key.ctrl, keyboard.Key.alt], self.triggered.emit, grace=0.35
+            )
+            self._ptt = HoldToTalk(
+                [keyboard.Key.ctrl, keyboard.Key.alt],
+                self.voice_start.emit,
+                self.voice_stop.emit,
+                hold_threshold=0.38,
+            )
+            self._double_esc = DoubleEscapeDetector(keyboard.Key.esc, self.emergency_stop.emit)
+            self._poll = QTimer(self, interval=40, timeout=self._ptt.poll)
+            self._poll.start()
             self._listener = keyboard.Listener(on_press=self._on_press, on_release=self._on_release)
             self._listener.daemon = True
             self._listener.start()
@@ -335,12 +363,15 @@ class Hotkey(QObject):
             canonical = self._listener.canonical(key)
             self._hotkey.press(canonical)
             self._chord.press(canonical)
+            self._ptt.press(canonical)
+            self._double_esc.press(canonical)
 
     def _on_release(self, key, injected: bool = False) -> None:
         if not injected:
             canonical = self._listener.canonical(key)
             self._hotkey.release(canonical)
             self._chord.release(canonical)
+            self._ptt.release(canonical)
 
 
 class TapRouter(QObject):
@@ -381,6 +412,8 @@ class Runner(QThread):
         flow: Flow | None = None,
         scope: ScopedWindow | None = None,
         fast: bool = False,
+        mode: str = "act",
+        guide_history: list | None = None,
     ) -> None:
         super().__init__()
         self.agent = agent
@@ -388,12 +421,18 @@ class Runner(QThread):
         self.flow = flow
         self.scope = scope
         self.fast = fast
+        self.mode = mode
+        self.guide_history = guide_history
 
     def run(self) -> None:  # noqa: D102
         sink: Callable[[Event], None] = self.event.emit
         previous_scope = self.agent.computer.scope
         try:
-            if self.flow is not None:
+            if self.mode == "guide":
+                if self.scope is not None:
+                    self.agent.computer.scope = self.scope
+                result = self.agent.guide(self.task, sink, history=self.guide_history)
+            elif self.flow is not None:
                 result = self.agent.replay(self.flow, sink)
             elif self.fast:
                 result = self.agent.run_fast(self.task, sink)
@@ -459,9 +498,11 @@ class ScopeOverlay(QWidget):
 
 
 class ActivityOrb(QWidget):
-    """Floating ring that tracks a run in flight; click it to peek at details."""
+    """Floating Skydive-style pill: tracks a run, accepts mid-flight steering, and stops."""
 
     clicked = Signal()
+    steer_submitted = Signal(str)
+    stop_clicked = Signal()
 
     # macOS system palette (dark variants); "running" resolves to the user's accent
     COLORS = {
@@ -478,7 +519,7 @@ class ActivityOrb(QWidget):
         self.setAttribute(Qt.WA_TranslucentBackground)
         if platform.system() == "Darwin":
             self.setAttribute(Qt.WA_MacAlwaysShowToolWindow)
-        self.setFixedSize(320, 52)
+        self.setFixedSize(460, 56)
         self._angle = 0
         self._state = "running"
         self._steps = 0
@@ -487,14 +528,44 @@ class ActivityOrb(QWidget):
         self._glass = False
         self._spin = QTimer(self, interval=40, timeout=self._tick)
 
+        self.steer_input = QLineEdit(self)
+        self.steer_input.setPlaceholderText("steer mid-flight…")
+        self.steer_input.setStyleSheet(
+            "QLineEdit { color: #f5f6fa; background: rgba(255,255,255,0.08);"
+            " border: 1px solid rgba(255,255,255,0.16); border-radius: 11px;"
+            " padding: 3px 10px; font-size: 12px; }"
+        )
+        self.steer_input.setGeometry(248, 14, 162, 28)
+        self.steer_input.returnPressed.connect(self._send_steer)
+
+        self.stop_btn = QPushButton("×", self)
+        self.stop_btn.setToolTip("Stop (or double-tap Esc)")
+        self.stop_btn.setStyleSheet(
+            "QPushButton { color: #ffd7d7; background: rgba(224,85,97,0.22);"
+            " border: 1px solid rgba(224,85,97,0.45); border-radius: 13px;"
+            " font-size: 14px; font-weight: bold; }"
+            "QPushButton:hover { background: rgba(224,85,97,0.38); }"
+        )
+        self.stop_btn.setGeometry(418, 15, 26, 26)
+        self.stop_btn.clicked.connect(self.stop_clicked.emit)
+
+    def _send_steer(self) -> None:
+        text = self.steer_input.text().strip()
+        if text:
+            self.steer_input.clear()
+            self.steer_submitted.emit(text)
+
     def begin(self, text: str, icon: QPixmap | None = None, anchor=None) -> None:
         self._state, self._steps, self._text = "running", 0, text
         self._icon = icon
+        self.steer_input.clear()
+        self.steer_input.show()
+        self.stop_btn.show()
         screen = _screen_at(anchor if anchor is not None else QCursor.pos()).geometry()
         self.move(screen.center().x() - self.width() // 2, screen.bottom() - self.height() - 56)
         self.show()
         _join_active_space(self)
-        self._glass = _apply_vibrancy(self, radius=26, margin=0)
+        self._glass = _apply_vibrancy(self, radius=28, margin=0)
         # reduce motion: draw the full ring instead of spinning
         if not _reduce_motion():
             self._spin.start()
@@ -502,16 +573,18 @@ class ActivityOrb(QWidget):
     def update_event(self, event: Event) -> None:
         if event.kind == "step" and "step" in event.data:
             self._steps = event.data["step"]
-        if event.kind in {"action", "step", "error", "perf"}:
+        if event.kind in {"action", "step", "error", "perf", "steer", "annotate"}:
             self._text = event.text
         self.update()
 
     def finish(self, result: Result) -> None:
         self._state = result.status
         self._text = result.summary or result.status
+        self.steer_input.hide()
+        self.stop_btn.hide()
         self._spin.stop()
         self.update()
-        QTimer.singleShot(2400, self.hide)
+        QTimer.singleShot(2600, self.hide)
 
     def _tick(self) -> None:
         self._angle = (self._angle + 14) % 360
@@ -543,9 +616,10 @@ class ActivityOrb(QWidget):
 
         text_x = 54
         if self._icon is not None:
-            painter.drawPixmap(QRect(52, 14, 24, 24), self._icon)
+            painter.drawPixmap(QRect(52, 16, 24, 24), self._icon)
             text_x = 84
-        text_rect = QRect(text_x, 0, self.width() - text_x - 10, self.height())
+        right_edge = 242 if self.steer_input.isVisible() else self.width() - 12
+        text_rect = QRect(text_x, 0, max(40, right_edge - text_x), self.height())
         elided = painter.fontMetrics().elidedText(self._text, Qt.ElideRight, text_rect.width())
         painter.setPen(QColor("#c8cddb"))
         painter.setFont(QFont("Sans", 12))
@@ -567,8 +641,20 @@ class Spotlight(QWidget):
         self.overlay: ScopeOverlay | None = None
         self._scope_pix: QPixmap | None = None
         self._icon_cache: dict[str, QPixmap] = {}
+        self._mode = "act"  # act | guide | dictate
+        self._guide_history: list[dict] = []
+        self._overlay_state = OverlayState(theme=self.agent.config.overlay_theme)
+        self.canvas = create_screen_canvas(self._overlay_state)
+        self.speaker = Speaker(
+            backend=self.agent.config.tts_backend,
+            api_key=self.agent.config.openai_api_key,
+        )
+        self.recorder = Recorder()
+        self.transcriber = Transcriber(self.agent.config)
         self.orb = ActivityOrb()
         self.orb.clicked.connect(self.show_spotlight)
+        self.orb.steer_submitted.connect(self.steer_run)
+        self.orb.stop_clicked.connect(self.stop_run)
         self._build()
         self.refresh_flows()
 
@@ -597,6 +683,34 @@ class Spotlight(QWidget):
         layout = QVBoxLayout(card)
         layout.setContentsMargins(22, 18, 22, 18)
         layout.setSpacing(10)
+
+        mode_row = QHBoxLayout()
+        mode_row.setSpacing(6)
+        self._mode_buttons: dict[str, QPushButton] = {}
+        for key, label in (("act", "Act"), ("guide", "Guide"), ("dictate", "Dictate")):
+            btn = QPushButton(label)
+            btn.setObjectName("pill")
+            btn.setCursor(Qt.PointingHandCursor)
+            btn.setProperty("active", key == self._mode)
+            btn.clicked.connect(lambda _=False, m=key: self.set_mode(m))
+            self._mode_buttons[key] = btn
+            mode_row.addWidget(btn)
+        mode_row.addStretch(1)
+
+        self.speed_button = QPushButton(f"speed: {self.agent.computer.cursor_speed}")
+        self.speed_button.setObjectName("ghost")
+        self.speed_button.setCursor(Qt.PointingHandCursor)
+        self.speed_button.setToolTip("Cycle mouse speed (slow / normal / fast / instant)")
+        self.speed_button.clicked.connect(self.cycle_speed)
+        mode_row.addWidget(self.speed_button)
+
+        self.theme_button = QPushButton(f"overlay: {self._overlay_state.theme.name}")
+        self.theme_button.setObjectName("ghost")
+        self.theme_button.setCursor(Qt.PointingHandCursor)
+        self.theme_button.setToolTip("Cycle screen overlay theme")
+        self.theme_button.clicked.connect(self.cycle_theme)
+        mode_row.addWidget(self.theme_button)
+        layout.addLayout(mode_row)
 
         self.prompt = QLineEdit()
         self.prompt.setObjectName("prompt")
@@ -850,6 +964,74 @@ class Spotlight(QWidget):
         except Exception:  # noqa: BLE001 - no screen permission yet: just dim
             return None
 
+    # --- modes, voice & settings -------------------------------------------
+    def set_mode(self, mode: str) -> None:
+        self._mode = mode
+        for key, btn in self._mode_buttons.items():
+            btn.setProperty("active", key == mode)
+            btn.style().unpolish(btn)
+            btn.style().polish(btn)
+        placeholders = {
+            "act": "wyd? (act — drives mouse & keyboard)",
+            "guide": "ask about your screen… (guide — points & draws, never clicks)",
+            "dictate": "hold ctrl+option to dictate into the active app…",
+        }
+        self.prompt.setPlaceholderText(placeholders.get(mode, "wyd?"))
+
+    def cycle_speed(self) -> None:
+        speeds = list(CURSOR_SPEEDS.keys())
+        cur = self.agent.computer.cursor_speed
+        nxt = speeds[(speeds.index(cur) + 1) % len(speeds)] if cur in speeds else "fast"
+        self.agent.computer.cursor_speed = nxt
+        self.agent.config.cursor_speed = nxt
+        self.agent.config.save()
+        self.speed_button.setText(f"speed: {nxt}")
+
+    def cycle_theme(self) -> None:
+        names = list(OVERLAY_THEMES.keys())
+        cur = self._overlay_state.theme.name
+        nxt = names[(names.index(cur) + 1) % len(names)] if cur in names else "midnight"
+        self._overlay_state.set_theme(nxt)
+        self.agent.config.overlay_theme = nxt
+        self.agent.config.save()
+        self.theme_button.setText(f"overlay: {nxt}")
+
+    def begin_voice(self) -> None:
+        """Push-to-talk start (hold ctrl+option)."""
+        self.speaker.stop()
+        if self.recorder.start():
+            self.status.setText("listening… release to send")
+            self.status.show()
+
+    def end_voice(self) -> None:
+        """Push-to-talk release: transcribe and dispatch to active mode or live steer."""
+        audio = self.recorder.stop()
+        if not audio:
+            return
+        try:
+            transcript = self.transcriber.transcribe_wav(audio)
+        except VoiceError as exc:
+            self.status.setText(str(exc))
+            self.status.show()
+            return
+        if not transcript:
+            return
+        if self.runner and self.runner.isRunning():
+            self.steer_run(transcript)
+            return
+        if self._mode == "dictate":
+            self.hide()
+            self.agent.computer.type_text(transcript)
+            return
+        self.prompt.setText(transcript)
+        self.start_task()
+
+    def steer_run(self, instruction: str) -> None:
+        if self.runner and self.runner.isRunning():
+            self.agent.steer(instruction)
+            self.status.setText(f"steered: {instruction}")
+            self.status.show()
+
     # --- running -----------------------------------------------------------
     def on_return(self) -> None:
         if self._entering_key:
@@ -859,15 +1041,33 @@ class Spotlight(QWidget):
 
     def start_task(self) -> None:
         task = self.prompt.text().strip()
-        if task:
-            fast = task.startswith("fast ")
+        if not task:
+            return
+        if self._mode == "dictate":
+            self.prompt.clear()
+            self.hide()
+            self.agent.computer.type_text(task)
+            return
+        if self._mode == "guide" or task.startswith("guide "):
+            question = task.removeprefix("guide ")
             runner = Runner(
                 self.agent,
-                task=task.removeprefix("fast "),
+                task=question,
                 scope=self.scope,
-                fast=fast,
+                mode="guide",
+                guide_history=self._guide_history,
             )
-            self._start(runner, f"{'fast ' if fast else ''}running: {task}")
+            self._start(runner, f"guiding: {question}")
+            return
+        fast = task.startswith("fast ")
+        runner = Runner(
+            self.agent,
+            task=task.removeprefix("fast "),
+            scope=self.scope,
+            fast=fast,
+            mode="act",
+        )
+        self._start(runner, f"{'fast ' if fast else ''}running: {task}")
 
     def start_flow(self, flow: Flow) -> None:
         runner = Runner(
@@ -914,12 +1114,44 @@ class Spotlight(QWidget):
 
     def stop_run(self) -> None:
         self.agent.stop()
+        self.speaker.stop()
+        self.canvas.clear()
         self.status.setText("stopping…")
 
     def on_event(self, event: Event) -> None:
         if event.kind == "error":
             self.last_error = event.text
-        if event.kind in {"action", "step", "error", "done", "flow", "perf"}:
+        if event.kind == "annotate":
+            data = event.data
+            if data.get("kind") == "clear":
+                self.canvas.clear()
+            else:
+                self.canvas.add_annotation(
+                    Annotation(
+                        kind=str(data.get("kind", "point")),
+                        x=float(data.get("x", 0)),
+                        y=float(data.get("y", 0)),
+                        x2=float(data.get("x2", 0)),
+                        y2=float(data.get("y2", 0)),
+                        radius=float(data.get("radius", 28.0)),
+                        label=str(data.get("label", "")),
+                        color=str(data.get("color", "")),
+                        bg_color=str(data.get("bg_color", "")),
+                        text_color=str(data.get("text_color", "")),
+                        ttl=float(data.get("ttl", 6.0)),
+                    )
+                )
+        elif event.kind == "ripple":
+            self.canvas.emit_ripple(
+                float(event.data.get("x", 0)),
+                float(event.data.get("y", 0)),
+            )
+        elif event.kind == "theme" and event.data.get("theme"):
+            self._overlay_state.set_theme(str(event.data["theme"]))
+            self.theme_button.setText(f"overlay: {self._overlay_state.theme.name}")
+        elif event.kind == "done" and event.data.get("speak") and self.agent.config.voice_enabled:
+            self.speaker.speak(event.text)
+        if event.kind in {"action", "step", "error", "done", "flow", "perf", "steer", "annotate"}:
             self.status.setText(event.text)
         self.orb.update_event(event)
 
@@ -998,6 +1230,9 @@ def main() -> int:
     hotkey.triggered.connect(router.tap)
     hotkey.triggered.connect(_stamp_trigger)
     hotkey.combo.connect(window.toggle_spotlight)
+    hotkey.emergency_stop.connect(window.stop_run)
+    hotkey.voice_start.connect(window.begin_voice)
+    hotkey.voice_stop.connect(window.end_voice)
     hotkey.start()
     _log_permissions()
     _ensure_accessibility()
