@@ -46,9 +46,16 @@ from PySide6.QtWidgets import (
 from .agent import Agent, Event, Result
 from .calendar_view import CalendarWindow
 from .computer import CURSOR_SPEEDS
-from .config import HOME_DIR
+from .config import HOME_DIR, MODEL_PRESETS
 from .flows import Flow
-from .hotkey import DoubleEscapeDetector, HoldToTalk, ModifierChord
+from .hotkey import (
+    DoubleEscapeDetector,
+    HoldToTalk,
+    ModifierChord,
+    format_keybind_label,
+    parse_keybind,
+)
+from .monitors import MonitorEngine, MonitorStore, parse_monitor_request
 from .overlay import OVERLAY_THEMES, Annotation, OverlayState, create_screen_canvas
 from .schedule import Schedule, ScheduleStore
 from .scheduler import Scheduler
@@ -328,13 +335,17 @@ def app_icon() -> QIcon:
 
 
 class Hotkey(QObject):
-    """Global shortcuts: tap ctrl+option, double-tap scopes, hold talks, Esc×2 stops."""
+    """Global shortcuts: configurable keybind (default Caps Lock), Esc×2 stops, hold talks."""
 
-    triggered = Signal()  # each bare ctrl+option tap
-    combo = Signal()  # the full ctrl+option+space chord
+    triggered = Signal()  # each bare keybind tap
+    combo = Signal()  # fallback ctrl+option+space chord
     emergency_stop = Signal()  # double-tap Escape anywhere
-    voice_start = Signal()  # hold ctrl+option past threshold
-    voice_stop = Signal()  # release held ctrl+option
+    voice_start = Signal()  # hold keybind past threshold
+    voice_stop = Signal()  # release held keybind
+
+    def __init__(self, keybind: str = "caps_lock") -> None:
+        super().__init__()
+        self._keybind = keybind
 
     def start(self) -> bool:
         try:
@@ -342,12 +353,23 @@ class Hotkey(QObject):
         except Exception:  # noqa: BLE001 - optional dependency / no input perms
             return False
         try:
+            key_map = {
+                "caps_lock": keyboard.Key.caps_lock,
+                "ctrl": keyboard.Key.ctrl,
+                "alt": keyboard.Key.alt,
+                "cmd": keyboard.Key.cmd,
+                "shift": keyboard.Key.shift,
+                "space": keyboard.Key.space,
+                "f18": getattr(keyboard.Key, "f18", keyboard.Key.caps_lock),
+                "f19": getattr(keyboard.Key, "f19", keyboard.Key.caps_lock),
+                "f20": getattr(keyboard.Key, "f20", keyboard.Key.caps_lock),
+            }
+            tokens = parse_keybind(self._keybind)
+            chord_keys = [key_map[t] for t in tokens if t in key_map] or [keyboard.Key.caps_lock]
             self._hotkey = keyboard.HotKey(keyboard.HotKey.parse(HOTKEY), self.combo.emit)
-            self._chord = ModifierChord(
-                [keyboard.Key.ctrl, keyboard.Key.alt], self.triggered.emit, grace=0.35
-            )
+            self._chord = ModifierChord(chord_keys, self.triggered.emit, grace=0.35)
             self._ptt = HoldToTalk(
-                [keyboard.Key.ctrl, keyboard.Key.alt],
+                chord_keys,
                 self.voice_start.emit,
                 self.voice_stop.emit,
                 hold_threshold=0.38,
@@ -701,6 +723,13 @@ class Spotlight(QWidget):
             mode_row.addWidget(btn)
         mode_row.addStretch(1)
 
+        self.model_button = QPushButton(self._short_model_label())
+        self.model_button.setObjectName("ghost")
+        self.model_button.setCursor(Qt.PointingHandCursor)
+        self.model_button.setToolTip("Cycle OpenRouter model (Astra 6.3 / Gemini 4 / Flash)")
+        self.model_button.clicked.connect(self.cycle_model)
+        mode_row.addWidget(self.model_button)
+
         self.speed_button = QPushButton(f"speed: {self.agent.computer.cursor_speed}")
         self.speed_button.setObjectName("ghost")
         self.speed_button.setCursor(Qt.PointingHandCursor)
@@ -740,6 +769,18 @@ class Spotlight(QWidget):
         status_row.addStretch(1)
         layout.addLayout(status_row)
 
+        self.monitor_store = MonitorStore()
+        self.monitor_engine = MonitorEngine(
+            store=self.monitor_store,
+            config=self.agent.config,
+            computer=self.agent.computer,
+        )
+        self.monitor_engine.start()
+
+        self.alerts_box = QVBoxLayout()
+        self.alerts_box.setSpacing(4)
+        layout.addLayout(self.alerts_box)
+
         self.chips = QVBoxLayout()
         self.chips.setSpacing(6)
         layout.addLayout(self.chips)
@@ -750,9 +791,12 @@ class Spotlight(QWidget):
         self.upcoming.hide()
         layout.addWidget(self.upcoming)
 
+        kb_label = format_keybind_label(
+            self.agent.config.keybind, darwin=platform.system() == "Darwin"
+        )
         footer = QHBoxLayout()
         hint = QLabel(
-            f"⏎ run  ·  esc hide  ·  {HOTKEY_LABEL} anywhere  ·  ↓ pick a flow"
+            f"⏎ run  ·  esc hide  ·  {kb_label} briefing/spotlight  ·  ↓ pick a flow"
         )
         hint.setObjectName("hint")
         footer.addWidget(hint)
@@ -986,6 +1030,74 @@ class Spotlight(QWidget):
         }
         self.prompt.setPlaceholderText(placeholders.get(mode, "wyd?"))
 
+    def _short_model_label(self) -> str:
+        m = self.agent.config.model
+        if "astra" in m:
+            return "model: astra-6.3"
+        if "gemini-4" in m:
+            return "model: gemini-4"
+        if "flash" in m:
+            return "model: flash"
+        return f"model: {m.split('/')[-1][:14]}"
+
+    def cycle_model(self) -> None:
+        cycle = [MODEL_PRESETS["astra"], MODEL_PRESETS["gemini"], MODEL_PRESETS["flash"]]
+        cur = self.agent.config.model
+        nxt = cycle[(cycle.index(cur) + 1) % len(cycle)] if cur in cycle else cycle[0]
+        self.agent.config.model = nxt
+        self.agent.config.save()
+        self.model_button.setText(self._short_model_label())
+        self.status.setText(f"switched model → {nxt}")
+        self.status.show()
+
+    def refresh_monitors(self) -> None:
+        while self.alerts_box.count():
+            item = self.alerts_box.takeAt(0)
+            if item.widget():
+                item.widget().deleteLater()
+        alerts = self.monitor_store.unread_alerts(limit=3)
+        active = self.monitor_store.list(enabled_only=True)
+        if not alerts and not active:
+            return
+        header = QWidget()
+        hrow = QHBoxLayout(header)
+        hrow.setContentsMargins(0, 0, 0, 0)
+        title = (
+            f"● {len(alerts)} monitor update{'s' if len(alerts) != 1 else ''}"
+            if alerts
+            else f"◎ watching {len(active)} monitor{'s' if len(active) != 1 else ''}"
+        )
+        lbl = QLabel(title)
+        lbl.setObjectName("upcoming")
+        hrow.addWidget(lbl)
+        hrow.addStretch(1)
+        if alerts:
+            clear_btn = QPushButton("Mark read")
+            clear_btn.setObjectName("ghost")
+            clear_btn.setCursor(Qt.PointingHandCursor)
+            clear_btn.clicked.connect(self._mark_alerts_read)
+            hrow.addWidget(clear_btn)
+        self.alerts_box.addWidget(header)
+        for alert in alerts:
+            prefix = f"[{alert.target_app}] " if alert.target_app else ""
+            btn = QPushButton(f"● {prefix}{alert.summary}")
+            btn.setObjectName("chip")
+            btn.setCursor(Qt.PointingHandCursor)
+            btn.clicked.connect(
+                lambda _=False, a=alert: self._open_alert_in_prompt(a.summary, a.target_app)
+            )
+            self.alerts_box.addWidget(btn)
+
+    def _mark_alerts_read(self) -> None:
+        self.monitor_store.mark_seen()
+        self.refresh_monitors()
+        self.adjustSize()
+
+    def _open_alert_in_prompt(self, summary: str, app_name: str) -> None:
+        target = f" in {app_name}" if app_name else ""
+        self.prompt.setText(f"check and respond to '{summary}'{target}")
+        self.prompt.setFocus()
+
     def cycle_speed(self) -> None:
         speeds = list(CURSOR_SPEEDS.keys())
         cur = self.agent.computer.cursor_speed
@@ -1055,6 +1167,16 @@ class Spotlight(QWidget):
             self.prompt.clear()
             self.hide()
             self.agent.computer.type_text(task)
+            return
+        parsed_mon = parse_monitor_request(task)
+        if parsed_mon is not None:
+            app_name, cond = parsed_mon
+            mon = self.monitor_store.add(condition=cond, target_app=app_name)
+            self.prompt.clear()
+            self.refresh_monitors()
+            self.status.setText(f"monitoring: {mon.name} (press Caps Lock anytime for updates)")
+            self.status.show()
+            self.adjustSize()
             return
         if self._mode == "guide" or task.startswith("guide "):
             question = task.removeprefix("guide ")
@@ -1186,6 +1308,7 @@ class Spotlight(QWidget):
             _join_active_space(self.overlay)
         screen = _screen_at(QCursor.pos()).geometry()
         self.move(screen.center().x() - self.width() // 2, int(screen.y() + screen.height() * 0.22))
+        self.refresh_monitors()
         self.showNormal()
         if not self._glass and _apply_vibrancy(self):
             self._glass = True
@@ -1234,7 +1357,7 @@ def main() -> int:
     router.single.connect(window.toggle_spotlight)
     router.double.connect(window.begin_scoped)
 
-    hotkey = Hotkey()
+    hotkey = Hotkey(keybind=window.agent.config.keybind)
     hotkey.triggered.connect(router.tap)
     hotkey.triggered.connect(_stamp_trigger)
     hotkey.combo.connect(window.toggle_spotlight)

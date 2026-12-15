@@ -135,3 +135,50 @@ class HoldToTalk:
                 self._on_stop()
         if not self._pressed:
             self._used_in_combo = False
+
+
+KEYBIND_ALIASES: dict[str, str] = {
+    "capslock": "caps_lock",
+    "caps": "caps_lock",
+    "caps_lock": "caps_lock",
+    "ctrl": "ctrl",
+    "control": "ctrl",
+    "alt": "alt",
+    "option": "alt",
+    "opt": "alt",
+    "cmd": "cmd",
+    "command": "cmd",
+    "super": "cmd",
+    "shift": "shift",
+    "space": "space",
+    "f18": "f18",
+    "f19": "f19",
+    "f20": "f20",
+}
+
+
+def parse_keybind(spec: str) -> list[str]:
+    """Normalize a user keybind string like 'caps_lock' or 'ctrl+option' into key tokens."""
+    raw = (spec or "caps_lock").strip().lower()
+    parts = [p.strip() for p in raw.replace("-", "+").split("+") if p.strip()]
+    tokens: list[str] = []
+    for p in parts:
+        tok = KEYBIND_ALIASES.get(p, p)
+        if tok not in tokens:
+            tokens.append(tok)
+    return tokens or ["caps_lock"]
+
+
+def format_keybind_label(spec: str, darwin: bool = True) -> str:
+    """Human-readable shortcut label for the HUD."""
+    tokens = parse_keybind(spec)
+    pretty = {
+        "caps_lock": "Caps Lock",
+        "ctrl": "ctrl",
+        "alt": "option" if darwin else "alt",
+        "cmd": "⌘" if darwin else "super",
+        "shift": "shift",
+        "space": "space",
+    }
+    return "+".join(pretty.get(t, t.upper()) for t in tokens)
+

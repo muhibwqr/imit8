@@ -45,6 +45,73 @@ CURSOR_SPEEDS: dict[str, float] = {
 }
 
 
+class _XdotoolBackend:
+    """Minimal pyautogui-compatible fallback backed by xdotool on Linux."""
+
+    def __init__(self, binary: str) -> None:
+        self._bin = binary
+
+    def _run(self, *args: str) -> None:
+        subprocess.run([self._bin, *args], check=False, capture_output=True)
+
+    def size(self) -> tuple[int, int]:
+        out = subprocess.run(
+            [self._bin, "getdisplaygeometry"], check=False, capture_output=True, text=True
+        ).stdout.strip()
+        parts = out.split()
+        if len(parts) == 2 and parts[0].isdigit() and parts[1].isdigit():
+            return int(parts[0]), int(parts[1])
+        return (1280, 800)
+
+    def moveTo(self, x: int, y: int, duration: float = 0.0) -> None:  # noqa: N802
+        self._run("mousemove", str(int(x)), str(int(y)))
+        if duration > 0:
+            time.sleep(min(duration, 0.25))
+
+    def click(
+        self, x: int, y: int, button: str = "left", clicks: int = 1, interval: float = 0.05
+    ) -> None:
+        btn = {"left": "1", "middle": "2", "right": "3"}.get(button, "1")
+        self._run("mousemove", str(int(x)), str(int(y)))
+        self._run("click", "--repeat", str(max(1, int(clicks))), "--delay", "50", btn)
+
+    def dragTo(  # noqa: N802
+        self, x: int, y: int, duration: float = 0.12, button: str = "left"
+    ) -> None:
+        btn = {"left": "1", "middle": "2", "right": "3"}.get(button, "1")
+        self._run("mousedown", btn)
+        self._run("mousemove", str(int(x)), str(int(y)))
+        self._run("mouseup", btn)
+
+    def write(self, text: str, interval: float = 0.01) -> None:
+        self._run("type", "--clearmodifiers", "--delay", "12", text)
+
+    def press(self, key: str) -> None:
+        self._run("key", self._xkey(key))
+
+    def hotkey(self, *keys: str) -> None:
+        self._run("key", "+".join(self._xkey(k) for k in keys))
+
+    def scroll(self, amount: int, x: int = 0, y: int = 0) -> None:
+        self._run("mousemove", str(int(x)), str(int(y)))
+        btn = "4" if amount > 0 else "5"
+        self._run("click", "--repeat", str(max(1, abs(int(amount)))), btn)
+
+    @staticmethod
+    def _xkey(key: str) -> str:
+        mapping = {
+            "enter": "Return",
+            "escape": "Escape",
+            "ctrl": "ctrl",
+            "alt": "alt",
+            "shift": "shift",
+            "tab": "Tab",
+            "backspace": "BackSpace",
+            "space": "space",
+        }
+        return mapping.get(key.lower(), key)
+
+
 class Computer:
     def __init__(
         self,
@@ -74,11 +141,19 @@ class Computer:
     @property
     def pyautogui(self):
         if self._pyautogui is None:
-            import pyautogui
+            try:
+                import pyautogui
 
-            pyautogui.FAILSAFE = True
-            pyautogui.PAUSE = 0
-            self._pyautogui = pyautogui
+                pyautogui.FAILSAFE = True
+                pyautogui.PAUSE = 0
+                self._pyautogui = pyautogui
+            except (Exception, SystemExit):
+                import shutil
+
+                xdotool = shutil.which("xdotool")
+                if not xdotool:
+                    raise
+                self._pyautogui = _XdotoolBackend(xdotool)
         return self._pyautogui
 
     def screen_size(self) -> tuple[int, int]:

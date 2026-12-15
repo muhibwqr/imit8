@@ -160,3 +160,43 @@ def set_enabled(
     if current is None:
         raise ValueError(f"no schedule {schedule_id}")
     return schedule_dict(current)
+
+
+def add_monitor(
+    condition: str,
+    *,
+    target_app: str = "",
+    interval_seconds: int = 30,
+    store: Any = None,
+) -> dict[str, Any]:
+    from .monitors import MonitorStore
+
+    s = store or MonitorStore()
+    return s.add(
+        condition=condition, target_app=target_app, interval_seconds=interval_seconds
+    ).to_dict()
+
+
+def list_monitors(*, store: Any = None) -> list[dict[str, Any]]:
+    from .monitors import MonitorStore
+
+    return [m.to_dict() for m in (store or MonitorStore()).list()]
+
+
+def monitor_alerts(
+    *, unread_only: bool = True, mark_read: bool = False, store: Any = None
+) -> list[dict[str, Any]]:
+    from .monitors import MonitorStore
+
+    s = store or MonitorStore()
+    items = s.unread_alerts() if unread_only else s.recent_alerts()
+    out = [a.to_dict() for a in items]
+    if mark_read and items:
+        s.mark_seen([a.id for a in items])
+    return out
+
+
+def delete_monitor(monitor_id: int, *, store: Any = None) -> dict[str, Any]:
+    from .monitors import MonitorStore
+
+    return {"deleted": (store or MonitorStore()).delete(monitor_id), "id": monitor_id}

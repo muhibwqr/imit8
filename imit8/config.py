@@ -11,22 +11,45 @@ HOME_DIR = Path(os.environ.get("IMIT8_HOME", Path.home() / ".imit8"))
 CONFIG_PATH = HOME_DIR / "config.json"
 DB_PATH = HOME_DIR / "imit8.db"
 
-DEFAULT_MODEL = "google/gemini-2.5-flash"
+DEFAULT_MODEL = "openai/gpt-6.3-astra"
+DEFAULT_MONITOR_MODEL = "google/gemini-3.8-flash"
+DEFAULT_CREATIVE_MODEL = "google/gemini-4-neon"
+DEFAULT_KEYBIND = "caps_lock"
 DEFAULT_BASE_URL = "https://openrouter.ai/api/v1"
+
+MODEL_PRESETS: dict[str, str] = {
+    "astra": "openai/gpt-6.3-astra",
+    "astra-6.3": "openai/gpt-6.3-astra",
+    "gemini": "google/gemini-4-neon",
+    "gemini-4": "google/gemini-4-neon",
+    "jev": "google/gemini-4-neon",
+    "flash": "google/gemini-3.8-flash",
+}
+
+
+def resolve_model(name: str) -> str:
+    """Resolve a friendly preset ('astra', 'gemini', 'jev', 'flash') or OpenRouter slug."""
+    cleaned = (name or "").strip()
+    if not cleaned:
+        return DEFAULT_MODEL
+    return MODEL_PRESETS.get(cleaned.lower(), cleaned)
 
 
 @dataclass
 class Config:
     api_key: str = ""
     model: str = DEFAULT_MODEL
+    monitor_model: str = DEFAULT_MONITOR_MODEL
+    creative_model: str = DEFAULT_CREATIVE_MODEL
+    keybind: str = DEFAULT_KEYBIND
     base_url: str = DEFAULT_BASE_URL
     max_steps: int = 40
     screenshot_width: int = 1280
     action_delay: float = 0.15
     replay_threshold: int = 2
     verify_done: bool = True
-    reasoning_effort: str = "low"  # gemini's thinking tokens are the "wait" — keep them small
-    fallback_model: str = ""  # swap to this once if the primary model errors mid-run
+    reasoning_effort: str = "low"  # keep thinking tokens small for fast action loops
+    fallback_model: str = "google/gemini-4-neon"  # swap once if primary errors mid-run
     cursor_speed: str = "fast"  # slow | normal | fast | instant
     overlay_theme: str = "midnight"  # midnight | neon | amber | paper
     self_heal_replay: bool = True
@@ -46,6 +69,11 @@ class Config:
             "api_key": os.environ.get("OPENROUTER_API_KEY") or dotenv.get("OPENROUTER_API_KEY"),
             "openai_api_key": os.environ.get("OPENAI_API_KEY") or dotenv.get("OPENAI_API_KEY"),
             "model": os.environ.get("IMIT8_MODEL") or dotenv.get("IMIT8_MODEL"),
+            "monitor_model": os.environ.get("IMIT8_MONITOR_MODEL")
+            or dotenv.get("IMIT8_MONITOR_MODEL"),
+            "creative_model": os.environ.get("IMIT8_CREATIVE_MODEL")
+            or dotenv.get("IMIT8_CREATIVE_MODEL"),
+            "keybind": os.environ.get("IMIT8_KEYBIND") or dotenv.get("IMIT8_KEYBIND"),
             "base_url": os.environ.get("IMIT8_BASE_URL") or dotenv.get("IMIT8_BASE_URL"),
             "cursor_speed": os.environ.get("IMIT8_CURSOR_SPEED")
             or dotenv.get("IMIT8_CURSOR_SPEED"),
@@ -53,6 +81,12 @@ class Config:
             or dotenv.get("IMIT8_OVERLAY_THEME"),
         }
         data.update({k: v for k, v in env_map.items() if v})
+        if "model" in data:
+            data["model"] = resolve_model(data["model"])
+        if "monitor_model" in data:
+            data["monitor_model"] = resolve_model(data["monitor_model"])
+        if "creative_model" in data:
+            data["creative_model"] = resolve_model(data["creative_model"])
         known = {f for f in cls.__dataclass_fields__}
         return cls(**{k: v for k, v in data.items() if k in known})
 
@@ -62,6 +96,9 @@ class Config:
         payload.update(
             {
                 "model": self.model,
+                "monitor_model": self.monitor_model,
+                "creative_model": self.creative_model,
+                "keybind": self.keybind,
                 "base_url": self.base_url,
                 "max_steps": self.max_steps,
                 "screenshot_width": self.screenshot_width,
