@@ -110,7 +110,7 @@ class Computer:
         raw = self._grab()
         try:
             logical_w = self.pyautogui.size()[0]
-        except Exception:  # noqa: BLE001 - assume 1:1 mapping
+        except (Exception, SystemExit):  # noqa: BLE001 - assume 1:1 mapping
             logical_w = raw.width
         self._backing = raw.width / logical_w if logical_w else 1.0
         self._crop_origin = (0, 0)
