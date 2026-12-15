@@ -50,7 +50,12 @@ class Config:
     verify_done: bool = True
     reasoning_effort: str = "low"  # keep thinking tokens small for fast action loops
     fallback_model: str = "google/gemini-4-neon"  # swap once if primary errors mid-run
-    cursor_speed: str = "fast"  # slow | normal | fast | instant
+    cursor_speed: str = "fast"  # deliberate | slow | balanced | normal | fast | instant
+    model_speed: str = "default"  # default (Astra 6.3) | fastest (Flash / low-latency turbo)
+    custom_instructions: str = ""  # user preferences injected into every Act & Guide prompt
+    takeover_pause: bool = True  # auto-pause when user moves mouse, resume when idle
+    jpeg_quality: int = 80
+    parallel_tool_calls: bool = True
     overlay_theme: str = "midnight"  # midnight | neon | amber | paper
     self_heal_replay: bool = True
     voice_enabled: bool = False
@@ -77,6 +82,10 @@ class Config:
             "base_url": os.environ.get("IMIT8_BASE_URL") or dotenv.get("IMIT8_BASE_URL"),
             "cursor_speed": os.environ.get("IMIT8_CURSOR_SPEED")
             or dotenv.get("IMIT8_CURSOR_SPEED"),
+            "model_speed": os.environ.get("IMIT8_MODEL_SPEED")
+            or dotenv.get("IMIT8_MODEL_SPEED"),
+            "custom_instructions": os.environ.get("IMIT8_INSTRUCTIONS")
+            or dotenv.get("IMIT8_INSTRUCTIONS"),
             "overlay_theme": os.environ.get("IMIT8_OVERLAY_THEME")
             or dotenv.get("IMIT8_OVERLAY_THEME"),
         }
@@ -107,6 +116,11 @@ class Config:
                 "reasoning_effort": self.reasoning_effort,
                 "fallback_model": self.fallback_model,
                 "cursor_speed": self.cursor_speed,
+                "model_speed": self.model_speed,
+                "custom_instructions": self.custom_instructions,
+                "takeover_pause": self.takeover_pause,
+                "jpeg_quality": self.jpeg_quality,
+                "parallel_tool_calls": self.parallel_tool_calls,
                 "overlay_theme": self.overlay_theme,
                 "self_heal_replay": self.self_heal_replay,
                 "voice_enabled": self.voice_enabled,
@@ -122,6 +136,23 @@ class Config:
         payload["api_key"] = self.api_key
         CONFIG_PATH.write_text(json.dumps(payload, indent=2))
         CONFIG_PATH.chmod(0o600)
+
+    @property
+    def effective_model(self) -> str:
+        """Model used for Act/Guide turns — routes to monitor_model (Flash) in 'fastest' mode."""
+        if self.model_speed == "fastest":
+            return self.monitor_model
+        return self.model
+
+    @property
+    def effective_screenshot_width(self) -> int:
+        if self.model_speed == "fastest":
+            return min(self.screenshot_width, 1024)
+        return self.screenshot_width
+
+    @property
+    def effective_jpeg_quality(self) -> int:
+        return min(self.jpeg_quality, 65) if self.model_speed == "fastest" else self.jpeg_quality
 
     @staticmethod
     def _read_file() -> dict:

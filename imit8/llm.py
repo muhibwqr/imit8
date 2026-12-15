@@ -163,21 +163,41 @@ TOOLS: list[dict[str, Any]] = [
                 "Draw a live visual overlay on the user's screen without moving their mouse: "
                 "'point' glides the buddy cursor to (x, y) with a label, 'circle' rings a UI "
                 "element, 'box' highlights a rectangle (x,y)-(x2,y2), 'arrow' draws an arrow "
-                "from (x,y) to (x2,y2), 'callout' displays floating on-screen text (supports "
-                "custom color/bg_color/text_color), and 'clear' clears the overlay."
+                "from (x,y) to (x2,y2), 'path' draws a freehand sketch/polyline through `points` "
+                "([[x,y], ...]), 'note' places a sticky note at (x,y), 'callout' displays floating "
+                "on-screen text, and 'clear' clears the overlay."
             ),
             "parameters": {
                 "type": "object",
                 "properties": {
                     "kind": {
                         "type": "string",
-                        "enum": ["point", "circle", "box", "arrow", "callout", "clear"],
+                        "enum": [
+                            "point",
+                            "circle",
+                            "box",
+                            "arrow",
+                            "path",
+                            "note",
+                            "callout",
+                            "clear",
+                        ],
                     },
                     "x": {"type": "number"},
                     "y": {"type": "number"},
                     "x2": {"type": "number"},
                     "y2": {"type": "number"},
                     "radius": {"type": "number"},
+                    "points": {
+                        "type": "array",
+                        "items": {
+                            "type": "array",
+                            "items": {"type": "number"},
+                            "minItems": 2,
+                            "maxItems": 2,
+                        },
+                        "description": "List of [x, y] points for kind='path' freehand drawing.",
+                    },
                     "label": {"type": "string"},
                     "color": {"type": "string"},
                     "bg_color": {"type": "string"},
@@ -255,16 +275,19 @@ class OpenRouterClient:
             "X-Title": "imit8",
             **self.config.extra_headers,
         }
-        body = {
-            "model": self.config.model,
+        active_tools = TOOLS if tools is None else tools
+        body: dict[str, Any] = {
+            "model": self.config.effective_model,
             "messages": messages,
-            "tools": tools if tools is not None else TOOLS,
-            "tool_choice": "required",
-            "parallel_tool_calls": False,
             "temperature": 0,
         }
-        if self.config.reasoning_effort:
-            body["reasoning"] = {"effort": self.config.reasoning_effort}
+        if active_tools:
+            body["tools"] = active_tools
+            body["tool_choice"] = "required"
+            body["parallel_tool_calls"] = bool(self.config.parallel_tool_calls)
+        effort = "" if self.config.model_speed == "fastest" else self.config.reasoning_effort
+        if effort:
+            body["reasoning"] = {"effort": effort}
         resp = self.session.post(
             f"{self.config.base_url}/chat/completions",
             headers=headers,
@@ -277,3 +300,12 @@ class OpenRouterClient:
         if "choices" not in payload:
             raise LLMError(f"Unexpected OpenRouter response: {payload}")
         return payload["choices"][0]["message"]
+
+    def chat(
+        self,
+        messages: list[dict[str, Any]],
+        tools: list[dict[str, Any]] | None = None,
+        timeout: float = 60.0,
+    ) -> dict[str, Any]:
+        """Convenience alias used by MonitorEngine (supports tools=[] for JSON vision replies)."""
+        return self.complete(messages, timeout=timeout, tools=tools)

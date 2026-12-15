@@ -23,6 +23,7 @@ from .config import Config
 from .elements import TYPEABLE
 from .flows import Flow, FlowStore
 from .llm import GUIDE_TOOLS, TOOLS, LLMError, OpenRouterClient
+from .memory import MemoryStore
 from .overlay import Annotation, parse_inline_tags
 
 SYSTEM_PROMPT = """You are imit8, a hyper-efficient computer-use agent driving a real
@@ -104,6 +105,64 @@ def _noop(_: Event) -> None:
     return None
 
 
+class TakeoverGuard:
+    """Skydive-style user takeover detection: pause when user moves mouse, resume when idle."""
+
+    def __init__(
+        self,
+        threshold_px: float = 35.0,
+        idle_resume_seconds: float = 1.2,
+        poll_interval: float = 0.15,
+    ) -> None:
+        self.threshold_px = threshold_px
+        self.idle_resume_seconds = idle_resume_seconds
+        self.poll_interval = poll_interval
+        self.expected_pos: tuple[int, int] | None = None
+
+    def record_agent_pos(self, pos: tuple[int, int] | None) -> None:
+        if pos is not None:
+            self.expected_pos = (int(pos[0]), int(pos[1]))
+
+    def user_took_over(self, current_pos: tuple[int, int] | None) -> bool:
+        if self.expected_pos is None or current_pos is None:
+            return False
+        dx = current_pos[0] - self.expected_pos[0]
+        dy = current_pos[1] - self.expected_pos[1]
+        return (dx * dx + dy * dy) ** 0.5 > self.threshold_px
+
+    def wait_if_taken_over(
+        self,
+        get_pos: Callable[[], tuple[int, int] | None],
+        is_stopped: Callable[[], bool],
+        on_event: EventSink = _noop,
+        sleep_fn: Callable[[float], None] = time.sleep,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> bool:
+        """Pause while the user is actively moving the mouse. Returns True if paused."""
+        pos = get_pos()
+        if not self.user_took_over(pos):
+            return False
+        on_event(Event("info", "paused — you took over (stop moving to resume)"))
+        last_pos = pos
+        still_since = clock()
+        while not is_stopped():
+            sleep_fn(self.poll_interval)
+            now_pos = get_pos()
+            if now_pos is None:
+                break
+            if last_pos is not None and (
+                abs(now_pos[0] - last_pos[0]) > 4 or abs(now_pos[1] - last_pos[1]) > 4
+            ):
+                last_pos = now_pos
+                still_since = clock()
+                continue
+            if clock() - still_since >= self.idle_resume_seconds:
+                self.record_agent_pos(now_pos)
+                on_event(Event("info", "resuming"))
+                return True
+        return True
+
+
 class Agent:
     def __init__(
         self,
@@ -111,20 +170,33 @@ class Agent:
         computer: Computer | None = None,
         client: OpenRouterClient | None = None,
         store: FlowStore | None = None,
+        memory: MemoryStore | None = None,
     ) -> None:
         self.config = config or Config.load()
         self.computer = computer or Computer(
-            target_width=self.config.screenshot_width,
+            target_width=self.config.effective_screenshot_width,
             action_delay=self.config.action_delay,
             cursor_speed=self.config.cursor_speed,
+            jpeg_quality=self.config.effective_jpeg_quality,
         )
         self.client = client or OpenRouterClient(self.config)
         self.store = store or FlowStore()
+        self.memory = memory or MemoryStore()
+        self.takeover = TakeoverGuard()
         self._stop = False
         self._replaying = False  # batches replay fully — no abort-on-change
         self._step_elements: list = []  # the AX dump that came with the latest screenshot
         self._steering: queue.Queue[str] = queue.Queue()
         self._active_sink: EventSink = _noop
+
+    def _build_system_prompt(self, base: str) -> str:
+        parts = [base.rstrip()]
+        if self.config.custom_instructions.strip():
+            parts.append(f"User custom instructions:\n{self.config.custom_instructions.strip()}")
+        mem_block = self.memory.format_for_prompt()
+        if mem_block:
+            parts.append(mem_block)
+        return "\n\n".join(parts)
 
     def stop(self) -> None:
         self._stop = True
@@ -188,13 +260,14 @@ class Agent:
         self._stop = False
         self._active_sink = on_event
         started = time.time()
+        sys_prompt = self._build_system_prompt(GUIDE_SYSTEM_PROMPT)
         messages: list[dict[str, Any]] = (
             history
             if history is not None
-            else [{"role": "system", "content": GUIDE_SYSTEM_PROMPT}]
+            else [{"role": "system", "content": sys_prompt}]
         )
         if not messages or messages[0].get("role") != "system":
-            messages.insert(0, {"role": "system", "content": GUIDE_SYSTEM_PROMPT})
+            messages.insert(0, {"role": "system", "content": sys_prompt})
         self._append_screenshot(messages, f"User asks: {question}")
         _prune_images(messages, keep=2)
 
@@ -314,6 +387,7 @@ class Agent:
             if ann.kind in {"arrow", "box"}
             else (0, 0)
         )
+        mapped_pts = [self._to_logical(px, py) for px, py in ann.points] if ann.points else []
         return Annotation(
             kind=ann.kind,
             x=lx,
@@ -321,6 +395,7 @@ class Agent:
             x2=lx2,
             y2=ly2,
             radius=ann.radius,
+            points=[(float(px), float(py)) for px, py in mapped_pts],
             label=ann.label,
             color=ann.color,
             bg_color=ann.bg_color,
@@ -335,6 +410,12 @@ class Agent:
         if kind == "clear":
             on_event(Event("annotate", "clear", {"kind": "clear"}))
             return {"kind": "clear"}
+        raw_pts = args.get("points") or []
+        pts = [
+            (float(p[0]), float(p[1]))
+            for p in raw_pts
+            if isinstance(p, (list, tuple)) and len(p) >= 2
+        ]
         ann = Annotation(
             kind=kind,
             x=float(args.get("x", 0)),
@@ -342,6 +423,7 @@ class Agent:
             x2=float(args.get("x2", 0)),
             y2=float(args.get("y2", 0)),
             radius=float(args.get("radius", 28.0)),
+            points=pts,
             label=str(args.get("label", "")),
             color=str(args.get("color", "")),
             bg_color=str(args.get("bg_color", "")),
@@ -743,7 +825,7 @@ class Agent:
     def _agent_loop(self, task: str, on_event: EventSink, context: str = "") -> Result:
         prompt = f"Task: {task}" + (f"\n{context}" if context else "")
         messages: list[dict[str, Any]] = [
-            {"role": "system", "content": SYSTEM_PROMPT},
+            {"role": "system", "content": self._build_system_prompt(SYSTEM_PROMPT)},
             {"role": "user", "content": prompt},
         ]
         trace: list[dict[str, Any]] = []
@@ -806,43 +888,88 @@ class Agent:
                 messages.append({"role": "user", "content": "Respond with a tool call, not prose."})
                 continue
 
-            call = calls[0]
-            name = call["function"]["name"]
-            args = _parse_args(call["function"].get("arguments"))
-            messages.append({"role": "assistant", "tool_calls": [call], "content": None})
+            messages.append({"role": "assistant", "tool_calls": calls, "content": None})
+            for call in calls:
+                if self._stop:
+                    return Result("stopped", "Stopped by user", steps, 0.0, trace)
+                name = call["function"]["name"]
+                args = _parse_args(call["function"].get("arguments"))
 
-            if name == "done":
-                summary = args.get("summary", "")
-                success = bool(args.get("success"))
-                if success and self.config.verify_done and not verified:
-                    verified = True
-                    fresh_screenshot = True
-                    on_event(Event("step", "checking the screen before calling it done"))
-                    messages.append(
-                        {
-                            "role": "tool",
-                            "tool_call_id": call.get("id", ""),
-                            "content": "not accepted yet — verify against a fresh screenshot",
-                        }
-                    )
-                    self._append_screenshot(messages, VERIFY_PROMPT)
-                    continue
-                status = "success" if success else "failed"
-                on_event(Event("done", summary or status, {"status": status}))
-                return Result(status, summary, steps, 0.0, trace)
+                if name == "done":
+                    summary = args.get("summary", "")
+                    success = bool(args.get("success"))
+                    if success and self.config.verify_done and not verified:
+                        verified = True
+                        fresh_screenshot = True
+                        on_event(Event("step", "checking the screen before calling it done"))
+                        messages.append(
+                            {
+                                "role": "tool",
+                                "tool_call_id": call.get("id", ""),
+                                "content": "not accepted yet — verify against a fresh screenshot",
+                            }
+                        )
+                        self._append_screenshot(messages, VERIFY_PROMPT)
+                        break
+                    status = "success" if success else "failed"
+                    on_event(Event("done", summary or status, {"status": status}))
+                    return Result(status, summary, steps, 0.0, trace)
 
-            on_event(Event("action", _describe(name, args), {"name": name, "arguments": args}))
-            try:
-                override = self._apply(name, args)
-                observation = "ok"
-            except Exception as exc:  # noqa: BLE001 - surfaced back to the model
-                override = None
-                observation = f"action failed: {exc}"
-                on_event(Event("error", observation))
-            trace.append(override or {"name": name, "arguments": args})
-            messages.append(
-                {"role": "tool", "tool_call_id": call.get("id", ""), "content": observation}
-            )
+                if self.config.takeover_pause and name in {
+                    "click",
+                    "double_click",
+                    "right_click",
+                    "move",
+                    "drag",
+                    "scroll",
+                    "type_text",
+                    "key",
+                    "press_key",
+                    "hotkey",
+                }:
+                    pos_fn = getattr(self.computer, "cursor_position", None)
+                    if callable(pos_fn):
+                        self.takeover.wait_if_taken_over(
+                            pos_fn, lambda: self._stop, on_event=on_event
+                        )
+                        if self._stop:
+                            return Result("stopped", "Stopped by user", steps, 0.0, trace)
+
+                on_event(
+                    Event("action", _describe(name, args), {"name": name, "arguments": args})
+                )
+                try:
+                    override = self._apply(name, args)
+                    observation = "ok"
+                    pos_fn = getattr(self.computer, "cursor_position", None)
+                    if callable(pos_fn) and name in {
+                        "click",
+                        "double_click",
+                        "right_click",
+                        "move",
+                        "drag",
+                        "scroll",
+                    }:
+                        self.takeover.record_agent_pos(pos_fn())
+                except Exception as exc:  # noqa: BLE001 - surfaced back to the model
+                    override = None
+                    observation = f"action failed: {exc}"
+                    on_event(Event("error", observation))
+                trace.append(override or {"name": name, "arguments": args})
+                messages.append(
+                    {"role": "tool", "tool_call_id": call.get("id", ""), "content": observation}
+                )
+                if not self._steering.empty():
+                    # Flush remaining tool calls with skipped ack so OpenAI schema stays valid
+                    for rest in calls[calls.index(call) + 1 :]:
+                        messages.append(
+                            {
+                                "role": "tool",
+                                "tool_call_id": rest.get("id", ""),
+                                "content": "interrupted by live user steering",
+                            }
+                        )
+                    break
 
         return Result("failed", f"Hit the {self.config.max_steps} step limit", steps, 0.0, trace)
 

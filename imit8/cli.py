@@ -165,6 +165,10 @@ def cmd_config(args: argparse.Namespace) -> int:
         config.model = resolve_model(args.model)
     if args.monitor_model:
         config.monitor_model = resolve_model(args.monitor_model)
+    if args.model_speed:
+        config.model_speed = args.model_speed
+    if args.instructions is not None:
+        config.custom_instructions = args.instructions
     if args.keybind:
         config.keybind = args.keybind
     if args.speed:
@@ -173,11 +177,85 @@ def cmd_config(args: argparse.Namespace) -> int:
         config.overlay_theme = args.theme
     config.save()
     print(
-        f"model: {config.model}\nmonitor_model: {config.monitor_model}\n"
+        f"model: {config.model} (effective: {config.effective_model})\n"
+        f"model_speed: {config.model_speed}\nmonitor_model: {config.monitor_model}\n"
         f"keybind: {config.keybind}\nbase_url: {config.base_url}\n"
-        f"cursor_speed: {config.cursor_speed}\noverlay_theme: {config.overlay_theme}"
+        f"cursor_speed: {config.cursor_speed}\noverlay_theme: {config.overlay_theme}\n"
+        f"takeover_pause: {config.takeover_pause}\n"
+        f"custom_instructions: {config.custom_instructions or '(none)'}"
     )
     print("api key: " + ("set" if config.api_key else "missing (set OPENROUTER_API_KEY)"))
+    return 0
+
+
+def cmd_memory(args: argparse.Namespace) -> int:
+    from .memory import MemoryStore
+
+    store = MemoryStore()
+    action = args.memory_action
+    if action == "list":
+        entries = store.list()
+        if not entries:
+            print("no saved memories. try: imit8 memory add 'Use Apple Mail for email'")
+            return 0
+        for e in entries:
+            print(f"#{e.id}  {e.text}")
+        return 0
+    if action == "add":
+        entry = store.add(" ".join(args.text))
+        print(f"remembered #{entry.id}: {entry.text}")
+        return 0
+    if action == "delete":
+        ok = store.delete(args.entry_id)
+        print(f"deleted memory #{args.entry_id}" if ok else f"no memory #{args.entry_id}")
+        return 0 if ok else 1
+    if action == "reset":
+        n = store.reset()
+        print(f"cleared {n} memory entr{'y' if n == 1 else 'ies'}")
+        return 0
+    return 0
+
+
+def cmd_doctor(_: argparse.Namespace) -> int:
+    import platform as plat
+    import shutil
+
+    from .computer import Computer
+    from .memory import MemoryStore
+    from .monitors import MonitorStore
+
+    cfg = Config.load()
+    print(f"OS: {plat.system()} {plat.release()} ({plat.machine()})")
+    print(f"Model: {cfg.model} | Speed: {cfg.model_speed} (effective: {cfg.effective_model})")
+    print(f"Action speed: {cfg.cursor_speed} | Keybind: {cfg.keybind}")
+    key_state = "set" if cfg.api_key else "MISSING (run: imit8 config --api-key ...)"
+    print(f"OpenRouter key: {key_state}")
+    try:
+        comp = Computer(
+            target_width=cfg.effective_screenshot_width,
+            cursor_speed=cfg.cursor_speed,
+            jpeg_quality=cfg.effective_jpeg_quality,
+        )
+        backend = type(comp.pyautogui).__name__
+        shot = comp.screenshot()
+        print(f"Computer backend: OK ({backend}, capture {shot.width}x{shot.height})")
+    except Exception as exc:  # noqa: BLE001
+        print(f"Computer backend: ERROR ({exc})")
+    if plat.system() == "Darwin":
+        try:
+            from .elements import frontmost_elements
+
+            app, elems = frontmost_elements()
+            print(f"macOS Accessibility: OK (frontmost={app or 'none'}, {len(elems)} elements)")
+        except Exception as exc:  # noqa: BLE001
+            print(f"macOS Accessibility: NEEDS PERMISSION ({exc})")
+            print("  → Open System Settings > Privacy & Security > Accessibility")
+    else:
+        print(f"xdotool: {shutil.which('xdotool') or 'not found'}")
+    print(
+        f"Monitors: {len(MonitorStore().list())} configured | "
+        f"Memories: {len(MemoryStore().list())} saved"
+    )
     return 0
 
 
@@ -294,17 +372,43 @@ def build_parser() -> argparse.ArgumentParser:
         help="OpenRouter model for background screen monitors",
     )
     config.add_argument(
+        "--model-speed",
+        choices=["default", "fastest"],
+        help="Skydive-style model speed: default (Astra 6.3) or fastest (Flash turbo)",
+    )
+    config.add_argument(
+        "--instructions",
+        metavar="TEXT",
+        help="custom instructions respected on every Act & Guide turn",
+    )
+    config.add_argument(
         "--keybind",
         metavar="KEYS",
         help="global trigger keybind (default: caps_lock; e.g. ctrl+option, f18)",
     )
     config.add_argument(
-        "--speed", choices=["slow", "normal", "fast", "instant"], help="cursor movement speed"
+        "--speed",
+        choices=["deliberate", "slow", "balanced", "normal", "fast", "instant"],
+        help="action / cursor movement speed",
     )
     config.add_argument(
         "--theme", choices=["midnight", "neon", "amber", "paper"], help="overlay color theme"
     )
     config.set_defaults(func=cmd_config)
+
+    mem = sub.add_parser("memory", help="manage persistent user memory (like Skydive Memory)")
+    mem_sub = mem.add_subparsers(dest="memory_action", required=True)
+    mem_sub.add_parser("list", help="list remembered preferences").set_defaults(func=cmd_memory)
+    m_madd = mem_sub.add_parser("add", help="remember a preference or rule")
+    m_madd.add_argument("text", nargs="+")
+    m_madd.set_defaults(func=cmd_memory)
+    m_mdel = mem_sub.add_parser("delete", help="delete a memory entry by id")
+    m_mdel.add_argument("entry_id", type=int)
+    m_mdel.set_defaults(func=cmd_memory)
+    mem_sub.add_parser("reset", help="clear all saved memory").set_defaults(func=cmd_memory)
+
+    doc = sub.add_parser("doctor", help="verify OS permissions, backend, key, and monitors")
+    doc.set_defaults(func=cmd_doctor)
 
     monitor = sub.add_parser("monitor", help="manage background screen & app monitors")
     mon_sub = monitor.add_subparsers(dest="monitor_action", required=True)

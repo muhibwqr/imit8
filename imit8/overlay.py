@@ -59,12 +59,13 @@ OVERLAY_THEMES: dict[str, OverlayTheme] = {
 
 @dataclass
 class Annotation:
-    kind: str  # point | circle | box | arrow | callout | ripple
+    kind: str  # point | circle | box | arrow | path | note | callout | ripple
     x: float
     y: float
     x2: float = 0.0
     y2: float = 0.0
     radius: float = 28.0
+    points: list[tuple[float, float]] = field(default_factory=list)
     label: str = ""
     color: str = ""
     bg_color: str = ""
@@ -101,6 +102,7 @@ class Annotation:
             "x2": self.x2,
             "y2": self.y2,
             "radius": self.radius,
+            "points": [[px, py] for px, py in self.points],
             "label": self.label,
             "color": self.color,
             "bg_color": self.bg_color,
@@ -397,6 +399,10 @@ def create_screen_canvas(state: OverlayState | None = None):
                     self._draw_box(painter, ann, ox, oy, accent, alpha)
                 elif ann.kind == "arrow":
                     self._draw_arrow(painter, ann, ox, oy, accent, alpha)
+                elif ann.kind == "path":
+                    self._draw_path(painter, ann, ox, oy, accent, alpha)
+                elif ann.kind == "note":
+                    self._draw_note(painter, ann, ox, oy, accent, alpha)
                 elif ann.kind == "ripple":
                     self._draw_ripple(painter, ann, ox, oy, accent, ann.progress(now))
                 elif ann.kind == "callout":
@@ -474,6 +480,56 @@ def create_screen_canvas(state: OverlayState | None = None):
             painter.setBrush(accent)
             painter.drawPolygon(QPolygonF([QPointF(ex, ey), p1, p2]))
             self._draw_pill(painter, (sx + ex) / 2 + 8, (sy + ey) / 2 - 16, ann.label, alpha)
+
+        def _draw_path(
+            self, painter: QPainter, ann: Annotation, ox: int, oy: int, accent: QColor, alpha: float
+        ) -> None:
+            pts = ann.points
+            if len(pts) < 2:
+                return
+            pen = QPen(accent, 3.2, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)
+            painter.setPen(pen)
+            painter.setBrush(Qt.NoBrush)
+            poly = QPolygonF([QPointF(px - ox, py - oy) for px, py in pts])
+            painter.drawPolyline(poly)
+            if ann.label:
+                lx, ly = pts[-1]
+                self._draw_pill(painter, lx - ox + 10, ly - oy - 16, ann.label, alpha)
+
+        def _draw_note(
+            self, painter: QPainter, ann: Annotation, ox: int, oy: int, accent: QColor, alpha: float
+        ) -> None:
+            text = ann.label
+            if not text:
+                return
+            font = QFont("Sans", 12)
+            painter.setFont(font)
+            fm = painter.fontMetrics()
+            max_w = 260
+            bounds = fm.boundingRect(QRect(0, 0, max_w, 300), Qt.TextWordWrap, text)
+            w = max(140, min(max_w + 28, bounds.width() + 28))
+            h = bounds.height() + 34
+            nx, ny = ann.x - ox, ann.y - oy
+            rect = QRectF(nx, ny, w, h)
+            bg = QColor(ann.bg_color or "#231f14")
+            bg.setAlphaF(0.95 * alpha)
+            painter.setPen(QPen(accent, 1.5))
+            painter.setBrush(bg)
+            painter.drawRoundedRect(rect, 12, 12)
+            bar = QRectF(nx + 1, ny + 1, w - 2, 6)
+            bar_col = QColor(accent)
+            bar_col.setAlphaF(0.85 * alpha)
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(bar_col)
+            painter.drawRoundedRect(bar, 4, 4)
+            fg = QColor(ann.text_color or "#fff7e0")
+            fg.setAlphaF(alpha)
+            painter.setPen(fg)
+            painter.drawText(
+                rect.adjusted(12, 14, -12, -10),
+                Qt.TextWordWrap | Qt.AlignLeft | Qt.AlignTop,
+                text,
+            )
 
         def _draw_ripple(
             self,

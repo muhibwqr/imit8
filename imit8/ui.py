@@ -753,7 +753,57 @@ class Spotlight(QWidget):
         self.theme_button.setToolTip("Cycle screen overlay theme")
         self.theme_button.clicked.connect(self.cycle_theme)
         mode_row.addWidget(self.theme_button)
+
+        self.turbo_button = QPushButton(
+            "⚡ fastest" if self.agent.config.model_speed == "fastest" else "⚡ default"
+        )
+        self.turbo_button.setObjectName("ghost")
+        self.turbo_button.setCursor(Qt.PointingHandCursor)
+        self.turbo_button.setToolTip(
+            "Toggle Model Speed (Default Astra 6.3 / Fastest Flash)"
+        )
+        self.turbo_button.clicked.connect(self.toggle_model_speed)
+        mode_row.addWidget(self.turbo_button)
+
+        self.settings_button = QPushButton("⚙")
+        self.settings_button.setObjectName("ghost")
+        self.settings_button.setFixedWidth(30)
+        self.settings_button.setCursor(Qt.PointingHandCursor)
+        self.settings_button.setToolTip("Settings: keybind, custom instructions, reset memory")
+        self.settings_button.clicked.connect(self.toggle_settings)
+        mode_row.addWidget(self.settings_button)
         layout.addLayout(mode_row)
+
+        # Collapsible Skydive-style Settings drawer (keybind, custom instructions, reset memory)
+        self.settings_panel = QWidget()
+        sp = QVBoxLayout(self.settings_panel)
+        sp.setContentsMargins(0, 4, 0, 4)
+        sp.setSpacing(6)
+        kb_row = QHBoxLayout()
+        self.keybind_edit = QLineEdit(self.agent.config.keybind)
+        self.keybind_edit.setPlaceholderText("keybind (e.g. caps_lock, ctrl+option)")
+        kb_row.addWidget(QLabel("Keybind:"))
+        kb_row.addWidget(self.keybind_edit, 1)
+        sp.addLayout(kb_row)
+        inst_row = QHBoxLayout()
+        self.instructions_edit = QLineEdit(self.agent.config.custom_instructions)
+        self.instructions_edit.setPlaceholderText("custom instructions (e.g. Use Apple Mail)")
+        inst_row.addWidget(QLabel("Rules:"))
+        inst_row.addWidget(self.instructions_edit, 1)
+        sp.addLayout(inst_row)
+        sp_actions = QHBoxLayout()
+        save_cfg = QPushButton("Save settings")
+        save_cfg.setObjectName("ghost")
+        save_cfg.clicked.connect(self.save_settings)
+        reset_mem = QPushButton("Reset memory")
+        reset_mem.setObjectName("ghost")
+        reset_mem.clicked.connect(self.reset_memory)
+        sp_actions.addWidget(save_cfg)
+        sp_actions.addWidget(reset_mem)
+        sp_actions.addStretch(1)
+        sp.addLayout(sp_actions)
+        self.settings_panel.hide()
+        layout.addWidget(self.settings_panel)
 
         self.prompt = QLineEdit()
         self.prompt.setObjectName("prompt")
@@ -827,6 +877,16 @@ class Spotlight(QWidget):
 
         QShortcut(QKeySequence("Escape"), self, activated=self._escape)
         QShortcut(QKeySequence(KEY_SHORTCUT), self, activated=self.begin_key_entry)
+        QShortcut(QKeySequence("Ctrl+D"), self, activated=self.toggle_voice)
+
+    def toggle_voice(self) -> None:
+        """Skydive-style Cmd+D / Ctrl+D shortcut to toggle live Voice vs Typing."""
+        if getattr(self, "_voice_active", False):
+            self._voice_active = False
+            self.end_voice()
+        else:
+            self._voice_active = True
+            self.begin_voice()
 
     def eventFilter(self, obj, event) -> bool:  # noqa: N802 - Qt override
         """↓ from the prompt hands keyboard focus to the first flow chip."""
@@ -1060,6 +1120,36 @@ class Spotlight(QWidget):
         self.status.setText(f"switched model → {nxt}")
         self.status.show()
 
+    def toggle_model_speed(self) -> None:
+        nxt = "fastest" if self.agent.config.model_speed != "fastest" else "default"
+        self.agent.config.model_speed = nxt
+        self.agent.config.save()
+        self.agent.computer.target_width = self.agent.config.effective_screenshot_width
+        self.agent.computer.jpeg_quality = self.agent.config.effective_jpeg_quality
+        self.turbo_button.setText("⚡ fastest" if nxt == "fastest" else "⚡ default")
+        self.status.setText(f"model speed → {nxt} ({self.agent.config.effective_model})")
+        self.status.show()
+
+    def toggle_settings(self) -> None:
+        self.settings_panel.setVisible(not self.settings_panel.isVisible())
+        self.adjustSize()
+
+    def save_settings(self) -> None:
+        kb = self.keybind_edit.text().strip() or "caps_lock"
+        inst = self.instructions_edit.text().strip()
+        self.agent.config.keybind = kb
+        self.agent.config.custom_instructions = inst
+        self.agent.config.save()
+        self.settings_panel.hide()
+        self.status.setText(f"saved settings (keybind={kb}; restart app to rebind)")
+        self.status.show()
+        self.adjustSize()
+
+    def reset_memory(self) -> None:
+        n = self.agent.memory.reset()
+        self.status.setText(f"cleared {n} memory entr{'y' if n == 1 else 'ies'}")
+        self.status.show()
+
     def refresh_monitors(self) -> None:
         while self.alerts_box.count():
             item = self.alerts_box.takeAt(0)
@@ -1178,6 +1268,14 @@ class Spotlight(QWidget):
             self.hide()
             self.agent.computer.type_text(task)
             return
+        if task.lower().startswith("remember "):
+            fact = task[9:].strip()
+            if fact:
+                entry = self.agent.memory.add(fact)
+                self.prompt.clear()
+                self.status.setText(f"remembered #{entry.id}: {entry.text}")
+                self.status.show()
+                return
         parsed_mon = parse_monitor_request(task)
         if parsed_mon is not None:
             app_name, cond = parsed_mon

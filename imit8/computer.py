@@ -38,8 +38,10 @@ class ScopeRegion:
 
 
 CURSOR_SPEEDS: dict[str, float] = {
+    "deliberate": 0.45,
     "slow": 0.45,
-    "normal": 0.18,
+    "balanced": 0.16,
+    "normal": 0.16,
     "fast": 0.04,
     "instant": 0.0,
 }
@@ -53,6 +55,18 @@ class _XdotoolBackend:
 
     def _run(self, *args: str) -> None:
         subprocess.run([self._bin, *args], check=False, capture_output=True)
+
+    def position(self) -> tuple[int, int]:
+        out = subprocess.run(
+            [self._bin, "getmouselocation", "--shell"], check=False, capture_output=True, text=True
+        ).stdout
+        x = y = 0
+        for line in out.splitlines():
+            if line.startswith("X="):
+                x = int(line.split("=", 1)[1])
+            elif line.startswith("Y="):
+                y = int(line.split("=", 1)[1])
+        return (x, y)
 
     def size(self) -> tuple[int, int]:
         out = subprocess.run(
@@ -118,11 +132,14 @@ class Computer:
         target_width: int = 1280,
         action_delay: float = 0.15,
         cursor_speed: str = "fast",
+        jpeg_quality: int = 80,
     ) -> None:
         self.target_width = target_width
         self.action_delay = action_delay
         self.cursor_speed = cursor_speed if cursor_speed in CURSOR_SPEEDS else "fast"
+        self.jpeg_quality = max(40, min(95, int(jpeg_quality)))
         self.scope = None  # anything with .bounds() -> (x, y, w, h) in logical coords
+        self._last_agent_pos: tuple[int, int] | None = None
         self._scale = 1.0
         self._backing = 1.0  # raw capture pixels per logical point (2.0 on retina)
         self._crop_origin = (0, 0)  # where the sent screenshot starts, in raw pixels
@@ -158,6 +175,14 @@ class Computer:
 
     def screen_size(self) -> tuple[int, int]:
         return tuple(self.pyautogui.size())  # type: ignore[return-value]
+
+    def cursor_position(self) -> tuple[int, int] | None:
+        """Return current logical mouse coordinates, or None if unavailable."""
+        try:
+            pos = self.pyautogui.position()
+            return (int(pos[0]), int(pos[1]))
+        except Exception:  # noqa: BLE001
+            return None
 
     def _grab(self):
         """Capture the primary monitor.
@@ -197,7 +222,7 @@ class Computer:
             size = (int(raw.width * self._scale), int(raw.height * self._scale))
             raw = raw.resize(size, Image.BILINEAR)
         buf = io.BytesIO()
-        raw.save(buf, format="JPEG", quality=85)
+        raw.save(buf, format="JPEG", quality=self.jpeg_quality)
         return Screenshot(image=buf.getvalue(), width=raw.width, height=raw.height)
 
     def _crop(self, raw):
