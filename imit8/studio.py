@@ -217,15 +217,16 @@ STUDIO_HTML = r"""<!doctype html>
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>imit8 v2 — Studio (Skydive + Clicky, Local & Open)</title>
+<title>imit8 v2</title>
 <style>
   :root {
-    --bg: #0b0d13;
-    --panel: #131622;
-    --panel2: #191d2d;
-    --border: rgba(255,255,255,0.10);
-    --text: #f3f5fc;
-    --muted: rgba(232,236,250,0.58);
+    --bg: #090b10;
+    --surface: #11141d;
+    --surface2: #171b27;
+    --border: rgba(255,255,255,0.08);
+    --border-hi: rgba(255,255,255,0.16);
+    --text: #f4f6fb;
+    --muted: rgba(226,232,248,0.52);
     --accent: #0a84ff;
     --green: #30d158;
     --amber: #ff9f0a;
@@ -233,243 +234,228 @@ STUDIO_HTML = r"""<!doctype html>
   }
   * { box-sizing: border-box; }
   body {
-    margin: 0; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", Inter, sans-serif;
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", sans-serif;
     background: var(--bg); color: var(--text); min-height: 100vh;
+    -webkit-font-smoothing: antialiased;
   }
   header {
-    display: flex; align-items: center; justify-content: space-between;
-    padding: 14px 24px; border-bottom: 1px solid var(--border);
-    background: rgba(19,22,34,0.85); backdrop-filter: blur(14px);
+    display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    height: 54px; padding: 0 22px; border-bottom: 1px solid var(--border);
+    background: rgba(13,16,24,0.86); backdrop-filter: blur(18px);
     position: sticky; top: 0; z-index: 20;
   }
-  .brand { display: flex; align-items: center; gap: 12px; }
+  .brand { display: flex; align-items: center; gap: 10px; }
   .logo {
-    width: 34px; height: 34px; border-radius: 10px; background: linear-gradient(135deg,#0a84ff,#5e5ce6);
-    display: grid; place-items: center; font-weight: 800; font-size: 15px; color: #fff;
-    box-shadow: 0 4px 16px rgba(10,132,255,0.35);
+    width: 28px; height: 28px; border-radius: 8px;
+    background: linear-gradient(135deg,#0a84ff,#5e5ce6);
+    display: grid; place-items: center; font-weight: 800; font-size: 13px; color: #fff;
+    box-shadow: 0 2px 12px rgba(10,132,255,0.32);
   }
-  .brand h1 { margin: 0; font-size: 16px; letter-spacing: -0.02em; }
-  .brand span { font-size: 12px; color: var(--muted); }
-  .badges { display: flex; gap: 8px; flex-wrap: wrap; }
-  .badge {
-    font-size: 11px; padding: 4px 10px; border-radius: 99px;
-    background: rgba(255,255,255,0.06); border: 1px solid var(--border); color: var(--muted);
+  .brand h1 { margin: 0; font-size: 15px; font-weight: 600; letter-spacing: -0.02em; }
+  .vtag {
+    font-size: 10.5px; font-weight: 600; padding: 2px 7px; border-radius: 99px;
+    background: rgba(255,255,255,0.07); color: var(--muted);
   }
-  .badge.live { color: var(--green); border-color: rgba(48,209,88,0.35); background: rgba(48,209,88,0.09); }
-  main {
-    display: grid; grid-template-columns: 1.55fr 1fr; gap: 18px;
-    padding: 18px 24px 36px; max-width: 1460px; margin: 0 auto;
+  .seg {
+    display: inline-flex; padding: 3px; border-radius: 99px;
+    background: rgba(255,255,255,0.05); border: 1px solid var(--border);
   }
-  @media (max-width: 1040px) { main { grid-template-columns: 1fr; } }
-  .card {
-    background: var(--panel); border: 1px solid var(--border); border-radius: 16px;
-    padding: 16px; display: flex; flex-direction: column; gap: 12px;
+  .seg button {
+    border: none; background: transparent; color: var(--muted);
+    padding: 5px 14px; border-radius: 99px; font-size: 12px; font-weight: 600;
+    cursor: pointer; transition: all 0.16s;
   }
-  .card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
-  .card-title { font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
-  .pills { display: flex; gap: 6px; flex-wrap: wrap; }
-  button.pill {
-    border: 1px solid var(--border); background: rgba(255,255,255,0.05); color: var(--muted);
-    padding: 5px 12px; border-radius: 99px; font-size: 12px; font-weight: 600; cursor: pointer;
-    transition: all 0.15s;
+  .seg button:hover { color: var(--text); }
+  .seg button.active { background: var(--accent); color: #fff; box-shadow: 0 1px 8px rgba(10,132,255,0.35); }
+  .controls { display: flex; align-items: center; gap: 8px; }
+  .chip-btn {
+    border: 1px solid var(--border); background: rgba(255,255,255,0.04); color: var(--muted);
+    padding: 5px 11px; border-radius: 99px; font-size: 11.5px; font-weight: 500;
+    cursor: pointer; transition: all 0.15s;
   }
-  button.pill:hover { background: rgba(255,255,255,0.11); color: var(--text); }
-  button.pill.active { background: var(--accent); border-color: var(--accent); color: #fff; }
-  button.btn {
-    border: 1px solid var(--border); background: var(--panel2); color: var(--text);
-    padding: 7px 13px; border-radius: 10px; font-size: 12px; font-weight: 600; cursor: pointer;
+  .chip-btn:hover { color: var(--text); border-color: var(--border-hi); background: rgba(255,255,255,0.08); }
+  .live-dot {
+    width: 7px; height: 7px; border-radius: 50%; background: var(--green);
+    box-shadow: 0 0 8px rgba(48,209,88,0.65); margin-left: 4px;
   }
-  button.btn:hover { border-color: rgba(255,255,255,0.28); background: #22273c; }
-  button.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-  button.btn.danger { background: rgba(255,69,58,0.16); border-color: rgba(255,69,58,0.45); color: #ffd4d1; }
 
-  /* Interactive Desktop Stage */
+  main {
+    display: grid; grid-template-columns: 1.65fr 0.85fr; gap: 16px;
+    padding: 16px 22px 24px; max-width: 1420px; margin: 0 auto;
+  }
+  @media (max-width: 1020px) { main { grid-template-columns: 1fr; } }
+
+  .stage-card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 18px;
+    padding: 14px; display: flex; flex-direction: column; gap: 11px;
+  }
   .stage-wrap {
-    position: relative; width: 100%; aspect-ratio: 16 / 10; border-radius: 14px;
-    overflow: hidden; border: 1px solid rgba(255,255,255,0.14);
-    background: radial-gradient(circle at 20% 15%, #1d2744, #0d101b 70%);
-    user-select: none;
+    position: relative; width: 100%; aspect-ratio: 16 / 10; border-radius: 13px;
+    overflow: hidden; border: 1px solid rgba(255,255,255,0.10);
+    background: #0b0e17; user-select: none;
   }
   canvas#stage { width: 100%; height: 100%; display: block; }
-  .spotlight-bar {
-    display: flex; gap: 8px; align-items: center;
-    background: rgba(14,16,24,0.92); border: 1px solid rgba(255,255,255,0.15);
-    border-radius: 14px; padding: 8px 12px;
+
+  .bar-row { display: flex; gap: 10px; align-items: center; }
+  .spotlight {
+    flex: 1; display: flex; align-items: center; gap: 8px;
+    background: #0c0f17; border: 1px solid var(--border); border-radius: 12px;
+    padding: 7px 8px 7px 14px; transition: border-color 0.15s;
   }
-  .spotlight-bar input {
+  .spotlight:focus-within { border-color: var(--accent); }
+  .spotlight input {
     flex: 1; background: transparent; border: none; color: var(--text);
-    font-size: 15px; outline: none;
+    font-size: 13.5px; outline: none;
   }
-  .orb-bar {
-    display: flex; align-items: center; gap: 10px; padding: 9px 14px;
-    border-radius: 99px; background: rgba(20,23,35,0.94);
-    border: 1px solid rgba(10,132,255,0.38);
+  .spotlight input::placeholder { color: rgba(226,232,248,0.36); }
+  .btn {
+    border: 1px solid var(--border); background: var(--surface2); color: var(--text);
+    padding: 6px 12px; border-radius: 9px; font-size: 12px; font-weight: 600;
+    cursor: pointer; transition: all 0.15s; white-space: nowrap;
+  }
+  .btn:hover { border-color: var(--border-hi); background: #202638; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn.primary:hover { filter: brightness(1.08); }
+  .btn.danger { background: rgba(255,69,58,0.12); border-color: rgba(255,69,58,0.35); color: #ffb3ae; }
+  .btn.danger:hover { background: rgba(255,69,58,0.22); }
+
+  .orb {
+    display: flex; align-items: center; gap: 10px; padding: 7px 10px 7px 13px;
+    border-radius: 99px; background: #0c0f17; border: 1px solid var(--border);
   }
   .orb-dot {
-    width: 14px; height: 14px; border-radius: 50%; border: 2.5px solid var(--accent);
-    border-top-color: transparent; animation: spin 0.9s linear infinite; flex-shrink: 0;
+    width: 11px; height: 11px; border-radius: 50%; border: 2px solid var(--accent);
+    border-top-color: transparent; animation: spin 0.85s linear infinite; flex-shrink: 0;
   }
   .orb-dot.idle { animation: none; border-color: var(--green); }
   @keyframes spin { to { transform: rotate(360deg); } }
-  .orb-status { font-size: 12px; color: var(--muted); flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .orb-bar input {
-    width: 210px; background: rgba(255,255,255,0.07); border: 1px solid var(--border);
-    border-radius: 99px; padding: 4px 11px; color: var(--text); font-size: 12px; outline: none;
+  .orb-status {
+    font-size: 12px; color: var(--muted); flex: 1;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
-  .scenario-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-  @media (max-width: 720px) { .scenario-grid { grid-template-columns: 1fr; } }
-  .scenario {
-    text-align: left; padding: 10px 12px; border-radius: 12px; cursor: pointer;
-    background: rgba(255,255,255,0.04); border: 1px solid var(--border); color: var(--text);
-    transition: all 0.15s;
+  .orb input {
+    width: 190px; background: rgba(255,255,255,0.05); border: 1px solid var(--border);
+    border-radius: 99px; padding: 4px 11px; color: var(--text); font-size: 11.5px; outline: none;
   }
-  .scenario:hover { border-color: var(--accent); background: rgba(10,132,255,0.10); }
-  .scenario b { display: block; font-size: 12.5px; margin-bottom: 3px; }
-  .scenario small { color: var(--muted); font-size: 11px; line-height: 1.35; display: block; }
+  .orb input:focus { border-color: var(--accent); }
 
-  /* Right column */
-  .flow-item {
+  .demos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .demo-btn {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 9px 12px; border-radius: 11px; cursor: pointer;
+    background: rgba(255,255,255,0.03); border: 1px solid var(--border);
+    color: var(--text); font-size: 12px; font-weight: 600; transition: all 0.15s;
+  }
+  .demo-btn span { font-size: 11px; font-weight: 500; color: var(--muted); }
+  .demo-btn:hover { border-color: var(--accent); background: rgba(10,132,255,0.09); }
+
+  .rail { display: flex; flex-direction: column; gap: 14px; }
+  .panel {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 16px;
+    padding: 14px; display: flex; flex-direction: column; gap: 10px;
+  }
+  .panel-head { display: flex; align-items: center; justify-content: space-between; }
+  .panel-title { font-size: 11.5px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); }
+  .count { font-size: 11px; color: var(--muted); }
+  .flow {
     display: flex; align-items: center; justify-content: space-between; gap: 10px;
-    padding: 9px 11px; border-radius: 10px; background: rgba(255,255,255,0.04);
+    padding: 9px 11px; border-radius: 11px; background: rgba(255,255,255,0.025);
     border: 1px solid var(--border);
   }
-  .flow-item .meta { font-size: 11px; color: var(--muted); margin-top: 2px; }
+  .flow-name { font-size: 12.5px; font-weight: 600; color: var(--text); }
+  .flow-meta { font-size: 11px; color: var(--muted); margin-top: 2px; }
   .log {
-    font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px;
     background: #0b0d14; border: 1px solid var(--border); border-radius: 10px;
-    padding: 10px; max-height: 185px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px;
+    padding: 10px; height: 220px; overflow-y: auto; display: flex; flex-direction: column; gap: 5px;
   }
-  .log-row { color: var(--muted); }
-  .log-row b { color: var(--accent); }
+  .log-row { color: var(--muted); line-height: 1.4; }
+  .log-row b { color: var(--accent); font-weight: 600; }
   .log-row.steer b { color: var(--amber); }
   .log-row.heal b { color: var(--green); }
-  table { width: 100%; border-collapse: collapse; font-size: 12px; }
-  th, td { padding: 7px 8px; border-bottom: 1px solid var(--border); text-align: left; }
-  th { color: var(--muted); font-weight: 600; font-size: 11px; }
-  td.yes { color: var(--green); font-weight: 600; }
-  td.no { color: rgba(255,255,255,0.32); }
 </style>
 </head>
 <body>
 <header>
   <div class="brand">
     <div class="logo">i8</div>
-    <div>
-      <h1>imit8 v2 Studio</h1>
-      <span>Skydive speed + Clicky visual buddy + Self-Healing Zero-Token Flows · 100% Local &amp; Open</span>
-    </div>
+    <h1>imit8</h1>
+    <span class="vtag">v2</span>
   </div>
-  <div class="badges">
-    <span class="badge live" id="liveBadge">● Local Engine Ready</span>
-    <span class="badge">Ctrl+Option tap: Spotlight · ×2: Scope · Hold: Voice</span>
-    <span class="badge">Esc × 2: Emergency Stop</span>
+  <div class="seg" id="modePills">
+    <button class="active" data-mode="act">Act</button>
+    <button data-mode="guide">Guide</button>
+    <button data-mode="dictate">Dictate</button>
+  </div>
+  <div class="controls">
+    <button class="chip-btn" id="speedBtn">Speed · fast</button>
+    <button class="chip-btn" id="themeBtn">Theme · midnight</button>
+    <button class="chip-btn" id="clearBtn">Clear</button>
+    <span class="live-dot" title="Local Engine Ready"></span>
   </div>
 </header>
 
 <main>
-  <!-- Left: Interactive Desktop + Overlay Stage -->
-  <section style="display:flex;flex-direction:column;gap:14px;">
-    <div class="card">
-      <div class="card-head">
-        <div class="pills" id="modePills">
-          <button class="pill active" data-mode="act">Act (Skydive)</button>
-          <button class="pill" data-mode="guide">Guide (Clicky)</button>
-          <button class="pill" data-mode="dictate">Dictate (Voice)</button>
-        </div>
-        <div class="pills">
-          <button class="pill" id="speedBtn">Speed: fast</button>
-          <button class="pill" id="themeBtn">Theme: midnight</button>
-          <button class="pill" id="clearBtn">Clear Overlay</button>
-        </div>
-      </div>
+  <section class="stage-card">
+    <div class="stage-wrap">
+      <canvas id="stage" width="960" height="600"></canvas>
+    </div>
 
-      <div class="spotlight-bar">
-        <input id="promptInput" placeholder="wyd? Try: 'teach me layer masks' or 'export frame as 2x png'" />
+    <div class="bar-row">
+      <div class="spotlight">
+        <input id="promptInput" placeholder="wyd? Ask Guide to point, or tell Act what to do…" />
         <button class="btn primary" id="runBtn">Run ⏎</button>
-      </div>
-
-      <div class="stage-wrap">
-        <canvas id="stage" width="960" height="600"></canvas>
-      </div>
-
-      <div class="orb-bar">
-        <div class="orb-dot idle" id="orbDot"></div>
-        <div class="orb-status" id="orbStatus">Ready — pick a demo scenario or type a prompt above</div>
-        <input id="steerInput" placeholder="steer mid-flight… (⏎)" />
-        <button class="btn danger" id="stopBtn" title="Emergency stop (or double-tap Esc)">Stop</button>
-      </div>
-
-      <div class="scenario-grid">
-        <button class="scenario" id="demoGuide">
-          <b>1. Guide Mode (Clicky + Skydive)</b>
-          <small>Points, circles Layer Mask, draws arrow &amp; text callout — never touches your mouse.</small>
-        </button>
-        <button class="scenario" id="demoAct">
-          <b>2. Act + Live Mid-Flight Steer</b>
-          <small>Drives UI with click ripples &amp; narration. Type in the orb pill mid-run to redirect!</small>
-        </button>
-        <button class="scenario" id="demoHeal">
-          <b>3. Self-Healing Flow Replay</b>
-          <small>Shifts the Export button 140px mid-screen — semantic AX replay heals it with 0 tokens.</small>
-        </button>
       </div>
     </div>
 
-    <div class="card">
-      <div class="card-head">
-        <span class="card-title">imit8 v2 vs OpenAI Skydive vs HeyClicky</span>
-      </div>
-      <table>
-        <thead>
-          <tr><th>Capability</th><th>imit8 v2</th><th>OpenAI Skydive</th><th>HeyClicky</th></tr>
-        </thead>
-        <tbody>
-          <tr><td>Real-time Act + live mid-flight steering</td><td class="yes">Yes</td><td class="yes">Yes</td><td class="no">Limited</td></tr>
-          <tr><td>Guide mode (pointer, circles, arrows, callouts)</td><td class="yes">Yes</td><td class="yes">Yes</td><td class="yes">Yes</td></tr>
-          <tr><td>Self-healing semantic Flow replay (0 tokens)</td><td class="yes">Yes</td><td class="no">No</td><td class="no">No</td></tr>
-          <tr><td>Push-to-talk voice + Dictate + Esc×2 kill switch</td><td class="yes">Yes</td><td class="yes">Yes</td><td class="yes">Yes</td></tr>
-          <tr><td>Customizable mouse speed &amp; overlay themes</td><td class="yes">Yes</td><td class="yes">Yes</td><td class="no">No</td></tr>
-          <tr><td>Window scoping + weekly Scheduler + MCP server</td><td class="yes">Yes</td><td class="no">No</td><td class="no">No</td></tr>
-          <tr><td>Open-source, local-first, BYOK ($0 sub)</td><td class="yes">MIT / BYOK</td><td class="no">$100–$500/mo</td><td class="no">Closed / $20–$80</td></tr>
-        </tbody>
-      </table>
+    <div class="orb">
+      <div class="orb-dot idle" id="orbDot"></div>
+      <div class="orb-status" id="orbStatus">Ready</div>
+      <input id="steerInput" placeholder="steer mid-flight… (⏎)" />
+      <button class="btn danger" id="stopBtn" title="Esc × 2 to stop">Stop</button>
+    </div>
+
+    <div class="demos">
+      <button class="demo-btn" id="demoGuide">1. Guide Mode <span>0 clicks</span></button>
+      <button class="demo-btn" id="demoAct">2. Act + Steer <span>live redirect</span></button>
+      <button class="demo-btn" id="demoHeal">3. Self-Healing <span>0 tokens</span></button>
     </div>
   </section>
 
-  <!-- Right: Flows, Event Stream, MCP -->
-  <section style="display:flex;flex-direction:column;gap:14px;">
-    <div class="card">
-      <div class="card-head">
-        <span class="card-title">Self-Healing Flows (SQLite)</span>
-        <span class="badge" id="flowCount">0 flows</span>
+  <aside class="rail">
+    <div class="panel">
+      <div class="panel-head">
+        <span class="panel-title">Self-Healing Flows</span>
+        <span class="count" id="flowCount">0 flows</span>
       </div>
-      <div id="flowsList" style="display:flex;flex-direction:column;gap:8px;"></div>
+      <div id="flowsList" style="display:flex;flex-direction:column;gap:7px;"></div>
     </div>
 
-    <div class="card">
-      <div class="card-head">
-        <span class="card-title">Live Event Stream</span>
-        <span class="badge" id="mcpBadge">MCP: 9 tools</span>
+    <div class="panel">
+      <div class="panel-head">
+        <span class="panel-title">Live Activity</span>
+        <span class="count" id="mcpBadge">MCP · 9 tools</span>
       </div>
       <div class="log" id="eventLog"></div>
     </div>
-  </section>
+  </aside>
 </main>
 
 <script>
 const THEMES = {
-  midnight: { accent: '#0a84ff', text: '#f5f6fa', bg: '#14161f', border: '#3a4258' },
-  neon:     { accent: '#30d158', text: '#eafff0', bg: '#0c1512', border: '#24583c' },
-  amber:    { accent: '#ff9f0a', text: '#fff6e6', bg: '#1b150d', border: '#5c421c' },
-  paper:    { accent: '#0066ff', text: '#14151a', bg: '#f6f7fb', border: '#cfd5e6' },
+  midnight: { accent: '#0a84ff', text: '#f5f6fa', bg: 'rgba(17,20,30,0.94)', border: 'rgba(255,255,255,0.16)' },
+  neon:     { accent: '#30d158', text: '#eafff0', bg: 'rgba(11,22,17,0.94)', border: 'rgba(48,209,88,0.38)' },
+  amber:    { accent: '#ff9f0a', text: '#fff6e6', bg: 'rgba(26,20,12,0.94)', border: 'rgba(255,159,10,0.38)' },
+  paper:    { accent: '#0066ff', text: '#14151a', bg: 'rgba(248,249,253,0.96)', border: 'rgba(20,24,38,0.16)' },
 };
 const SPEEDS = ['slow', 'normal', 'fast', 'instant'];
 const THEME_NAMES = Object.keys(THEMES);
-const SPEED_MS = { slow: 1100, normal: 600, fast: 280, instant: 90 };
+const SPEED_MS = { slow: 1100, normal: 620, fast: 300, instant: 100 };
 
-let appState = { mode: 'act', cursor_speed: 'fast', overlay_theme: 'midnight' };
+let appState = { mode: 'guide', cursor_speed: 'fast', overlay_theme: 'midnight' };
 let activeRun = null;
-let exportBtnPos = { x: 770, y: 428 };
+let exportBtnPos = { x: 778, y: 444 };
 let pointer = { x: 480, y: 300, tx: 480, ty: 300, label: '', visible: false };
 let annotations = [];
 let ripples = [];
@@ -482,9 +468,9 @@ function pushLog(kind, text) {
   const el = document.getElementById('eventLog');
   const row = document.createElement('div');
   row.className = 'log-row ' + (kind === 'steer' ? 'steer' : kind === 'heal' ? 'heal' : '');
-  row.innerHTML = `<b>[${kind}]</b> ${text}`;
+  row.innerHTML = `<b>${kind}</b>  ${text}`;
   el.prepend(row);
-  while (el.children.length > 30) el.lastChild.remove();
+  while (el.children.length > 24) el.lastChild.remove();
 }
 
 function setOrb(running, text) {
@@ -504,23 +490,23 @@ async function syncState() {
   const data = await fetch('/api/state').then(r => r.json());
   appState = data;
   document.documentElement.style.setProperty('--accent', THEMES[data.overlay_theme].accent);
-  document.getElementById('speedBtn').textContent = 'Speed: ' + data.cursor_speed;
-  document.getElementById('themeBtn').textContent = 'Theme: ' + data.overlay_theme;
-  document.getElementById('flowCount').textContent = data.flows.length + ' flows';
-  document.getElementById('mcpBadge').textContent = 'MCP: ' + data.mcp_tools.length + ' tools';
-  document.querySelectorAll('#modePills .pill').forEach(b => {
+  document.getElementById('speedBtn').textContent = 'Speed · ' + data.cursor_speed;
+  document.getElementById('themeBtn').textContent = 'Theme · ' + data.overlay_theme;
+  document.getElementById('flowCount').textContent = data.flows.length + ' saved';
+  document.getElementById('mcpBadge').textContent = 'MCP · ' + data.mcp_tools.length + ' tools';
+  document.querySelectorAll('#modePills button').forEach(b => {
     b.classList.toggle('active', b.dataset.mode === data.mode);
   });
   const list = document.getElementById('flowsList');
   list.innerHTML = '';
-  data.flows.forEach(f => {
+  data.flows.slice(0, 4).forEach(f => {
     const div = document.createElement('div');
-    div.className = 'flow-item';
-    const semanticCount = (f.trace || []).filter(t => t.arguments && t.arguments.label).length;
+    div.className = 'flow';
+    const axCount = (f.trace || []).filter(t => t.arguments && t.arguments.label).length;
     div.innerHTML = `
       <div>
-        <div style="font-size:13px;font-weight:600;">↻ ${f.task}</div>
-        <div class="meta">${f.badge} · avg ${f.avg_duration}s · ${semanticCount} semantic AX targets</div>
+        <div class="flow-name">↻ ${f.task}</div>
+        <div class="flow-meta">${f.badge} · ${f.avg_duration}s · ${axCount} AX targets</div>
       </div>
       <button class="btn" onclick="runHealDemo('${f.task.replace(/'/g,'')}')">Replay</button>
     `;
@@ -528,47 +514,44 @@ async function syncState() {
   });
 }
 
-// Mode / speed / theme / clear controls
-document.querySelectorAll('#modePills .pill').forEach(btn => {
+document.querySelectorAll('#modePills button').forEach(btn => {
   btn.onclick = async () => {
     await apiPost('/api/settings', { mode: btn.dataset.mode });
     await syncState();
-    pushLog('mode', 'switched to ' + btn.dataset.mode.toUpperCase());
+    pushLog('mode', btn.dataset.mode);
   };
 });
 document.getElementById('speedBtn').onclick = async () => {
   const next = SPEEDS[(SPEEDS.indexOf(appState.cursor_speed) + 1) % SPEEDS.length];
   await apiPost('/api/settings', { cursor_speed: next });
   await syncState();
-  pushLog('config', 'cursor speed -> ' + next);
+  pushLog('speed', next);
 };
 document.getElementById('themeBtn').onclick = async () => {
   const next = THEME_NAMES[(THEME_NAMES.indexOf(appState.overlay_theme) + 1) % THEME_NAMES.length];
   await apiPost('/api/settings', { overlay_theme: next });
   await syncState();
-  pushLog('theme', 'overlay theme -> ' + next);
+  pushLog('theme', next);
 };
 document.getElementById('clearBtn').onclick = async () => {
   annotations = []; ripples = []; pointer.visible = false;
   await apiPost('/api/annotate', { kind: 'clear' });
-  pushLog('overlay', 'cleared screen annotations');
+  pushLog('clear', 'overlay cleared');
 };
 
 function stopAll(reason) {
   if (activeRun) { activeRun.cancelled = true; activeRun = null; }
   setOrb(false, reason || 'Stopped');
-  pushLog('stop', reason || 'emergency stop');
 }
-document.getElementById('stopBtn').onclick = () => stopAll('Stopped via button');
+document.getElementById('stopBtn').onclick = () => { stopAll('Stopped'); pushLog('stop', 'stopped by user'); };
 window.addEventListener('keydown', e => {
   if (e.key === 'Escape') {
     const now = performance.now();
-    if (now - lastEsc < 450) { stopAll('Stopped via Esc × 2 kill switch'); lastEsc = 0; }
+    if (now - lastEsc < 450) { stopAll('Stopped via Esc × 2'); pushLog('stop', 'Esc × 2 emergency stop'); lastEsc = 0; }
     else lastEsc = now;
   }
 });
 
-// Live steering
 document.getElementById('steerInput').addEventListener('keydown', async e => {
   if (e.key !== 'Enter') return;
   const text = e.target.value.trim();
@@ -577,12 +560,11 @@ document.getElementById('steerInput').addEventListener('keydown', async e => {
   if (activeRun) activeRun.steered = text;
   await apiPost('/api/steer', { instruction: text });
   annotations = annotations.filter(a => a.kind !== 'callout');
-  annotations.push({ kind: 'callout', label: '⚡ Steered mid-flight: ' + text, ts: performance.now(), ttl: 7000 });
-  pushLog('steer', 'injected mid-flight: "' + text + '"');
-  setOrb(Boolean(activeRun), 'Steered -> ' + text);
+  annotations.push({ kind: 'callout', label: 'Steered mid-flight → ' + text, ts: performance.now(), ttl: 7000 });
+  pushLog('steer', '"' + text + '"');
+  setOrb(Boolean(activeRun), 'Steered → ' + text);
 });
 
-// Prompt run
 document.getElementById('runBtn').onclick = runPrompt;
 document.getElementById('promptInput').addEventListener('keydown', e => { if (e.key === 'Enter') runPrompt(); });
 function runPrompt() {
@@ -591,104 +573,101 @@ function runPrompt() {
   document.getElementById('promptInput').value = '';
   if (appState.mode === 'guide') runGuideDemo(q);
   else if (appState.mode === 'dictate') {
-    annotations = [{ kind: 'callout', label: '🎙 Dictated into active app: "' + q + '"', ts: performance.now(), ttl: 6000 }];
-    pushLog('dictate', 'typed "' + q + '"');
+    annotations = [{ kind: 'callout', label: 'Dictated into active app: "' + q + '"', ts: performance.now(), ttl: 6000 }];
+    pushLog('dictate', '"' + q + '"');
     setOrb(false, 'Dictated into focused field');
   } else runActDemo(q);
 }
 
 function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
 
-// Scenario 1: Guide Mode (Clicky + Skydive Teacher)
 async function runGuideDemo(customQ) {
-  stopAll('Starting Guide session');
+  stopAll('Guide inspecting screen…');
   await apiPost('/api/settings', { mode: 'guide' });
   await syncState();
   const run = { cancelled: false }; activeRun = run;
   annotations = []; ripples = [];
-  setOrb(true, 'Guide: inspecting screen (read-only, mouse untouched)…');
-  pushLog('guide', customQ || 'How do I add a layer mask to Hero Banner?');
+  setOrb(true, 'Guide: pointing & drawing (0 clicks)…');
+  pushLog('guide', customQ || 'How do I add a layer mask?');
   await sleep(320);
   if (run.cancelled) return;
 
-  pointer = { x: 460, y: 280, tx: 168, ty: 242, label: '1. Select Hero Banner layer', visible: true };
-  annotations.push({ kind: 'circle', x: 168, y: 242, r: 30, label: 'Hero Banner', ts: performance.now(), ttl: 12000 });
-  pushLog('annotate', 'point & circle (168, 242) "Hero Banner"');
-  await sleep(750);
+  pointer = { x: 480, y: 290, tx: 148, ty: 266, label: '1. Select Hero Banner', visible: true };
+  annotations.push({ kind: 'circle', x: 148, y: 266, r: 28, label: '1. Hero Banner', labelPos: 'top', ts: performance.now(), ttl: 14000 });
+  pushLog('annotate', 'circle "Hero Banner"');
+  await sleep(820);
   if (run.cancelled) return;
 
-  pointer.tx = 795; pointer.ty = 266; pointer.label = '2. Click Layer Mask icon';
-  annotations.push({ kind: 'arrow', x: 240, y: 242, x2: 755, y2: 266, label: 'Then add mask', ts: performance.now(), ttl: 12000 });
-  annotations.push({ kind: 'circle', x: 795, y: 266, r: 28, label: 'Add Layer Mask', ts: performance.now(), ttl: 12000 });
+  pointer.tx = 778; pointer.ty = 266; pointer.label = '2. Add Layer Mask';
+  annotations.push({ kind: 'curve', x: 178, y: 244, cx: 470, cy: 132, x2: 744, y2: 248, label: 'Then add mask', ts: performance.now(), ttl: 14000 });
+  annotations.push({ kind: 'circle', x: 778, y: 266, r: 28, label: '2. Layer Mask', labelPos: 'top', ts: performance.now(), ttl: 14000 });
   annotations.push({
     kind: 'callout',
-    label: 'Click "Hero Banner" on the left, then hit the Add Layer Mask icon on the right inspector (or press ⌃⌘M). Your mouse was never touched.',
-    ts: performance.now(), ttl: 14000,
+    label: 'Select Hero Banner on the left, then click Add Layer Mask in the Inspector (⌃⌘M). Mouse untouched.',
+    ts: performance.now(), ttl: 16000,
   });
-  pushLog('annotate', 'arrow + callout placed on screen');
-  setOrb(false, 'Guide complete — 3 live annotations placed (0 clicks)');
+  pushLog('annotate', 'arrow + callout placed');
+  setOrb(false, 'Guide complete — 3 live annotations (0 clicks)');
   activeRun = null;
 }
 
-// Scenario 2: Act Mode + Mid-Flight Steering
 async function runActDemo(customTask) {
-  stopAll('Starting Act run');
+  stopAll('Act starting…');
   await apiPost('/api/settings', { mode: 'act' });
   await syncState();
   const run = { cancelled: false, steered: null }; activeRun = run;
   annotations = []; ripples = [];
   const task = customTask || 'Export Hero Banner as 2x PNG';
-  pushLog('act', 'task: ' + task);
+  pushLog('act', task);
   const steps = [
-    { x: 168, y: 242, label: 'Select Hero Banner' },
-    { x: 795, y: 344, label: 'Set Scale -> 2x' },
+    { x: 148, y: 266, label: 'Select Hero Banner' },
+    { x: 778, y: 334, label: 'Set Scale → 2x PNG' },
     { x: exportBtnPos.x, y: exportBtnPos.y, label: 'Click Export Frame' },
   ];
   for (let i = 0; i < steps.length; i++) {
     if (run.cancelled) return;
     const s = steps[i];
-    const delay = SPEED_MS[appState.cursor_speed] || 280;
-    setOrb(true, `Step ${i+1}/${steps.length}: ${s.label} — type in steer box to redirect!`);
+    const delay = SPEED_MS[appState.cursor_speed] || 300;
+    setOrb(true, `Step ${i+1}/${steps.length}: ${s.label}`);
     pointer = { x: pointer.x, y: pointer.y, tx: s.x, ty: s.y, label: s.label, visible: true };
-    await sleep(delay + 280);
+    await sleep(delay + 340);
     if (run.cancelled) return;
     if (run.steered) {
       const msg = run.steered; run.steered = null;
-      pointer.tx = 795; pointer.ty = 382; pointer.label = 'Pivoted: ' + msg;
-      ripples.push({ x: 795, y: 382, ts: performance.now() });
-      pushLog('act', 'adapted mid-flight -> ' + msg);
-      await sleep(delay + 360);
+      pointer.tx = 778; pointer.ty = 378; pointer.label = 'Pivoted: ' + msg;
+      ripples.push({ x: 778, y: 378, ts: performance.now() });
+      pushLog('act', 'pivoted → ' + msg);
+      await sleep(delay + 400);
     }
     ripples.push({ x: s.x, y: s.y, ts: performance.now() });
-    pushLog('action', `click_element "${s.label}" @(${s.x},${s.y}) + semantic AX saved`);
-    await sleep(delay + 260);
+    pushLog('click', `"${s.label}" + AX saved`);
+    await sleep(delay + 280);
   }
-  annotations.push({ kind: 'callout', label: '✓ Done & saved as self-healing Flow (0-token replay ready)', ts: performance.now(), ttl: 8000 });
-  setOrb(false, 'Completed in ' + steps.length + ' steps · Flow recorded');
+  annotations.push({ kind: 'callout', label: 'Done — saved as self-healing Flow (0-token replay ready)', ts: performance.now(), ttl: 8000 });
+  setOrb(false, 'Done in ' + steps.length + ' steps · Flow saved');
   activeRun = null;
 }
 
-// Scenario 3: Self-Healing Semantic Replay
 async function runHealDemo(taskName) {
-  stopAll('Starting Self-Healing Replay');
+  stopAll('Replaying flow…');
   const run = { cancelled: false }; activeRun = run;
   annotations = []; ripples = [];
   setOrb(true, 'Replaying "' + (taskName || 'export figma frame') + '" (0 tokens)…');
-  pushLog('replay', '0-token replay started — simulating window shift (+140px)');
-  exportBtnPos = { x: 630, y: 468 }; // shift button!
-  annotations.push({ kind: 'box', x: 710, y: 408, x2: 845, y2: 448, label: 'Old coords (missed!)', ts: performance.now(), ttl: 6000 });
+  pushLog('replay', 'window shifted +140px');
+  exportBtnPos = { x: 632, y: 472 };
+  annotations.push({ kind: 'box', x: 712, y: 426, x2: 844, y2: 462, label: 'Old coords (missed)', ts: performance.now(), ttl: 7000 });
   await sleep(650);
   if (run.cancelled) return;
 
-  pointer = { x: 770, y: 428, tx: exportBtnPos.x, ty: exportBtnPos.y, label: 'AX matched: AXButton "Export Frame"', visible: true };
-  annotations.push({ kind: 'circle', x: exportBtnPos.x, y: exportBtnPos.y, r: 30, label: 'Self-Healed @ (630, 468)', ts: performance.now(), ttl: 9000 });
-  await sleep(450);
+  pointer = { x: 778, y: 444, tx: exportBtnPos.x, ty: exportBtnPos.y, label: 'AX matched: Export Frame', visible: true };
+  annotations.push({ kind: 'circle', x: exportBtnPos.x, y: exportBtnPos.y, r: 28, label: 'Healed @ (632, 472)', labelPos: 'top', ts: performance.now(), ttl: 9500 });
+  await sleep(500);
   if (run.cancelled) return;
   ripples.push({ x: exportBtnPos.x, y: exportBtnPos.y, ts: performance.now() });
-  annotations.push({ kind: 'callout', label: '⚡ Self-Healed: Export button moved 140px, resolved via AX (role=AXButton, label="Export Frame") in 18ms with 0 LLM tokens.', ts: performance.now(), ttl: 10000 });
-  pushLog('heal', 'semantic AXPress hit "Export Frame" at new (630,468) — 0 tokens');
-  setOrb(false, 'Self-healed replay succeeded (18ms, 0 tokens)');
-  setTimeout(() => { exportBtnPos = { x: 770, y: 428 }; }, 5500);
+  annotations.push({ kind: 'callout', label: 'Self-Healed: Export button moved 140px — resolved via AXButton "Export Frame" in 18ms (0 tokens).', ts: performance.now(), ttl: 10000 });
+  pushLog('heal', 'AXPress "Export Frame" @ (632,472) · 18ms · 0 tokens');
+  setOrb(false, 'Self-healed in 18ms (0 tokens)');
+  setTimeout(() => { exportBtnPos = { x: 778, y: 444 }; }, 6000);
   activeRun = null;
 }
 
@@ -696,75 +675,101 @@ document.getElementById('demoGuide').onclick = () => runGuideDemo();
 document.getElementById('demoAct').onclick = () => runActDemo();
 document.getElementById('demoHeal').onclick = () => runHealDemo('export figma frame as 2x png');
 
-// 60fps Canvas Renderer (mock macOS Design App + Live imit8 Overlay)
 function drawDesktop() {
   const w = canvas.width, h = canvas.height;
-  ctx.clearRect(0, 0, w, h);
+  // macOS Sonoma-inspired deep wallpaper gradient
+  const grad = ctx.createLinearGradient(0, 0, w, h);
+  grad.addColorStop(0, '#121a36');
+  grad.addColorStop(0.55, '#0d1122');
+  grad.addColorStop(1, '#18132a');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, w, h);
 
-  // macOS window chrome
-  ctx.fillStyle = '#151926';
-  roundRect(ctx, 28, 26, w - 56, h - 52, 14, true, false);
-  ctx.strokeStyle = 'rgba(255,255,255,0.12)'; ctx.lineWidth = 1.2;
-  roundRect(ctx, 28, 26, w - 56, h - 52, 14, false, true);
+  // macOS Menu Bar
+  ctx.fillStyle = 'rgba(10,12,20,0.72)';
+  ctx.fillRect(0, 0, w, 26);
+  ctx.fillStyle = 'rgba(255,255,255,0.88)';
+  ctx.font = '600 11.5px -apple-system, Inter, sans-serif';
+  ctx.fillText('   Design Studio', 16, 17);
+  ctx.fillStyle = 'rgba(255,255,255,0.52)';
+  ctx.font = '500 11px -apple-system, Inter, sans-serif';
+  ctx.fillText('File    Edit    View    Layer    Export', 136, 17);
+  ctx.fillText('imit8 · Ready     12:30 PM', w - 156, 17);
 
-  // Titlebar + traffic lights
-  ctx.fillStyle = '#1b2030';
-  roundRect(ctx, 28, 26, w - 56, 38, 14, true, false);
+  // macOS App Window
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,0.45)'; ctx.shadowBlur = 28; ctx.shadowOffsetY = 12;
+  ctx.fillStyle = '#141824';
+  roundRect(ctx, 30, 44, w - 60, h - 72, 14, true, false);
+  ctx.restore();
+  ctx.strokeStyle = 'rgba(255,255,255,0.11)'; ctx.lineWidth = 1;
+  roundRect(ctx, 30, 44, w - 60, h - 72, 14, false, true);
+
+  // Titlebar
+  ctx.fillStyle = '#191e2e';
+  roundRect(ctx, 30, 44, w - 60, 36, 14, true, false);
+  ctx.fillRect(30, 66, w - 60, 14);
   ['#ff5f57','#febc2e','#28c840'].forEach((c, i) => {
-    ctx.fillStyle = c; ctx.beginPath(); ctx.arc(52 + i * 20, 45, 5.5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = c; ctx.beginPath(); ctx.arc(52 + i * 18, 62, 5, 0, Math.PI * 2); ctx.fill();
   });
-  ctx.fillStyle = 'rgba(255,255,255,0.65)'; ctx.font = '600 12px Inter, sans-serif';
-  ctx.fillText('Design Studio — landing-hero.fig', 124, 49);
+  ctx.fillStyle = 'rgba(255,255,255,0.62)'; ctx.font = '500 11.5px -apple-system, Inter, sans-serif';
+  ctx.fillText('landing-hero.fig — Design Studio', w / 2 - 92, 66);
 
   // Left Layers Sidebar
-  ctx.fillStyle = '#121622';
-  ctx.fillRect(29, 65, 220, h - 92);
-  ctx.fillStyle = 'rgba(255,255,255,0.45)'; ctx.font = '600 11px Inter, sans-serif';
-  ctx.fillText('LAYERS', 46, 94);
+  ctx.fillStyle = '#111521';
+  ctx.fillRect(31, 80, 212, h - 109);
+  ctx.fillStyle = 'rgba(255,255,255,0.38)'; ctx.font = '600 10px Inter, sans-serif';
+  ctx.fillText('LAYERS', 48, 108);
   const layers = ['Navigation Bar', 'Background Glow', 'Hero Banner', 'CTA Button', 'Footer Grid'];
   layers.forEach((name, idx) => {
-    const y = 116 + idx * 52;
-    ctx.fillStyle = idx === 2 ? 'rgba(10,132,255,0.22)' : 'rgba(255,255,255,0.04)';
-    roundRect(ctx, 42, y, 194, 38, 8, true, false);
-    ctx.fillStyle = idx === 2 ? '#ffffff' : 'rgba(255,255,255,0.72)';
-    ctx.font = '500 12.5px Inter, sans-serif';
-    ctx.fillText(name, 56, y + 23);
+    const y = 132 + idx * 54;
+    ctx.fillStyle = idx === 2 ? 'rgba(10,132,255,0.20)' : 'rgba(255,255,255,0.03)';
+    roundRect(ctx, 44, y, 186, 38, 8, true, false);
+    if (idx === 2) {
+      ctx.strokeStyle = 'rgba(10,132,255,0.45)'; ctx.lineWidth = 1;
+      roundRect(ctx, 44, y, 186, 38, 8, false, true);
+    }
+    ctx.fillStyle = idx === 2 ? '#ffffff' : 'rgba(255,255,255,0.68)';
+    ctx.font = '500 12px -apple-system, Inter, sans-serif';
+    ctx.fillText(name, 58, y + 23);
   });
 
   // Center Artboard
-  ctx.fillStyle = '#1d2438';
-  roundRect(ctx, 282, 110, 390, 340, 14, true, false);
-  ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.font = '700 24px Inter, sans-serif';
-  ctx.fillText('Ship 100× Faster', 322, 232);
-  ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.font = '400 14px Inter, sans-serif';
-  ctx.fillText('Local computer-use with live overlay.', 322, 264);
+  ctx.fillStyle = '#1b2236';
+  roundRect(ctx, 274, 154, 412, 286, 14, true, false);
+  ctx.strokeStyle = 'rgba(255,255,255,0.07)'; ctx.lineWidth = 1;
+  roundRect(ctx, 274, 154, 412, 286, 14, false, true);
+  ctx.fillStyle = 'rgba(255,255,255,0.92)'; ctx.font = '700 26px -apple-system, Inter, sans-serif';
+  ctx.fillText('Ship 100× Faster', 316, 266);
+  ctx.fillStyle = 'rgba(255,255,255,0.52)'; ctx.font = '400 13.5px -apple-system, Inter, sans-serif';
+  ctx.fillText('Local computer-use with live overlay.', 316, 296);
   ctx.fillStyle = '#0a84ff';
-  roundRect(ctx, 322, 294, 134, 38, 10, true, false);
-  ctx.fillStyle = '#fff'; ctx.font = '600 13px Inter, sans-serif';
-  ctx.fillText('Get Started', 352, 318);
+  roundRect(ctx, 316, 324, 128, 36, 9, true, false);
+  ctx.fillStyle = '#fff'; ctx.font = '600 12.5px -apple-system, Inter, sans-serif';
+  ctx.fillText('Get Started', 345, 347);
 
   // Right Inspector
-  ctx.fillStyle = '#121622';
-  ctx.fillRect(w - 252, 65, 223, h - 92);
-  ctx.fillStyle = 'rgba(255,255,255,0.45)'; ctx.font = '600 11px Inter, sans-serif';
-  ctx.fillText('INSPECTOR', w - 234, 94);
+  ctx.fillStyle = '#111521';
+  ctx.fillRect(w - 246, 80, 215, h - 109);
+  ctx.fillStyle = 'rgba(255,255,255,0.38)'; ctx.font = '600 10px Inter, sans-serif';
+  ctx.fillText('INSPECTOR', w - 228, 108);
   const controls = [
     { y: 248, label: '◐  Add Layer Mask' },
-    { y: 326, label: 'Scale: 2x PNG' },
-    { y: 366, label: 'Format: WebP / PNG' },
+    { y: 316, label: 'Scale · 2x PNG' },
+    { y: 360, label: 'Format · WebP / PNG' },
   ];
   controls.forEach(c => {
-    ctx.fillStyle = 'rgba(255,255,255,0.06)';
-    roundRect(ctx, w - 234, c.y, 188, 34, 8, true, false);
-    ctx.fillStyle = '#e8ecfa'; ctx.font = '500 12px Inter, sans-serif';
-    ctx.fillText(c.label, w - 220, c.y + 21);
+    ctx.fillStyle = 'rgba(255,255,255,0.05)';
+    roundRect(ctx, w - 228, c.y, 180, 34, 8, true, false);
+    ctx.fillStyle = '#e8ecfa'; ctx.font = '500 12px -apple-system, Inter, sans-serif';
+    ctx.fillText(c.label, w - 214, c.y + 21);
   });
 
-  // Dynamic Export Button (moves during Self-Healing demo!)
+  // Dynamic Export Button
   ctx.fillStyle = '#30d158';
   roundRect(ctx, exportBtnPos.x - 66, exportBtnPos.y - 18, 132, 36, 9, true, false);
-  ctx.fillStyle = '#071a0d'; ctx.font = '700 12.5px Inter, sans-serif';
-  ctx.fillText('Export Frame', exportBtnPos.x - 42, exportBtnPos.y + 4);
+  ctx.fillStyle = '#061a0c'; ctx.font = '700 12.5px -apple-system, Inter, sans-serif';
+  ctx.fillText('Export Frame', exportBtnPos.x - 41, exportBtnPos.y + 4);
 }
 
 function drawOverlay(now) {
@@ -777,72 +782,74 @@ function drawOverlay(now) {
     ctx.save(); ctx.globalAlpha = Math.max(0, alpha);
     if (a.kind === 'circle') {
       ctx.beginPath(); ctx.arc(a.x, a.y, a.r || 28, 0, Math.PI * 2);
-      ctx.fillStyle = theme.accent + '26'; ctx.fill();
-      ctx.strokeStyle = theme.accent; ctx.lineWidth = 3; ctx.stroke();
-      if (a.label) drawPill(a.x + (a.r || 28) + 10, a.y - 14, a.label, theme);
+      ctx.fillStyle = theme.accent + '24'; ctx.fill();
+      ctx.strokeStyle = theme.accent; ctx.lineWidth = 2.6; ctx.stroke();
+      if (a.label) drawPill(a.x - 52, a.y - (a.r || 28) - 34, a.label, theme);
     } else if (a.kind === 'box') {
-      ctx.fillStyle = '#ff9f0a22'; ctx.strokeStyle = '#ff9f0a'; ctx.lineWidth = 2.2;
+      ctx.fillStyle = '#ff9f0a1c'; ctx.strokeStyle = '#ff9f0a'; ctx.lineWidth = 2;
       roundRect(ctx, a.x, a.y, a.x2 - a.x, a.y2 - a.y, 8, true, true);
-      if (a.label) drawPill(a.x, a.y - 32, a.label, theme);
-    } else if (a.kind === 'arrow') {
-      ctx.strokeStyle = theme.accent; ctx.lineWidth = 3;
-      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(a.x2, a.y2); ctx.stroke();
-      const ang = Math.atan2(a.y2 - a.y, a.x2 - a.x);
+      if (a.label) drawPill(a.x, a.y - 34, a.label, theme);
+    } else if (a.kind === 'curve') {
+      ctx.strokeStyle = theme.accent; ctx.lineWidth = 2.6;
+      ctx.beginPath(); ctx.moveTo(a.x, a.y);
+      ctx.quadraticCurveTo(a.cx, a.cy, a.x2, a.y2); ctx.stroke();
+      const ang = Math.atan2(a.y2 - a.cy, a.x2 - a.cx);
       ctx.fillStyle = theme.accent; ctx.beginPath();
       ctx.moveTo(a.x2, a.y2);
-      ctx.lineTo(a.x2 - 13 * Math.cos(ang - 0.45), a.y2 - 13 * Math.sin(ang - 0.45));
-      ctx.lineTo(a.x2 - 13 * Math.cos(ang + 0.45), a.y2 - 13 * Math.sin(ang + 0.45));
+      ctx.lineTo(a.x2 - 12 * Math.cos(ang - 0.42), a.y2 - 12 * Math.sin(ang - 0.42));
+      ctx.lineTo(a.x2 - 12 * Math.cos(ang + 0.42), a.y2 - 12 * Math.sin(ang + 0.42));
       ctx.closePath(); ctx.fill();
-      if (a.label) drawPill((a.x + a.x2) / 2 - 40, (a.y + a.y2) / 2 - 32, a.label, theme);
+      if (a.label) drawPill(a.cx - 48, a.cy + 10, a.label, theme);
     } else if (a.kind === 'callout') {
       drawCallout(a.label, theme);
     }
     ctx.restore();
   });
 
-  // Click ripples
   ripples.forEach(r => {
     const p = (now - r.ts) / 750;
     ctx.save();
-    ctx.strokeStyle = theme.accent; ctx.globalAlpha = 1 - p; ctx.lineWidth = 3 * (1 - p);
+    ctx.strokeStyle = theme.accent; ctx.globalAlpha = 1 - p; ctx.lineWidth = 2.8 * (1 - p);
     ctx.beginPath(); ctx.arc(r.x, r.y, 10 + 38 * p, 0, Math.PI * 2); ctx.stroke();
     ctx.restore();
   });
 
-  // Animated Buddy Pointer
   if (pointer.visible) {
     const ease = appState.cursor_speed === 'instant' ? 1 : appState.cursor_speed === 'slow' ? 0.06 : 0.16;
     pointer.x += (pointer.tx - pointer.x) * ease;
     pointer.y += (pointer.ty - pointer.y) * ease;
-    const pulse = 0.5 + 0.5 * Math.sin(now / 160);
+    const pulse = 0.5 + 0.5 * Math.sin(now / 170);
     ctx.save();
-    ctx.fillStyle = theme.accent + '44';
-    ctx.beginPath(); ctx.arc(pointer.x, pointer.y, 14 + 5 * pulse, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = theme.accent + '38';
+    ctx.beginPath(); ctx.arc(pointer.x, pointer.y, 13 + 5 * pulse, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = theme.accent; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.6;
     ctx.beginPath();
     ctx.moveTo(pointer.x, pointer.y);
-    ctx.lineTo(pointer.x + 6, pointer.y + 20);
-    ctx.lineTo(pointer.x + 11, pointer.y + 13);
-    ctx.lineTo(pointer.x + 19, pointer.y + 11);
+    ctx.lineTo(pointer.x + 6, pointer.y + 19);
+    ctx.lineTo(pointer.x + 11, pointer.y + 12);
+    ctx.lineTo(pointer.x + 18, pointer.y + 10);
     ctx.closePath(); ctx.fill(); ctx.stroke();
-    if (pointer.label) drawPill(pointer.x + 22, pointer.y + 12, pointer.label, theme);
+    if (pointer.label) drawPill(pointer.x - 10, pointer.y + 26, pointer.label, theme);
     ctx.restore();
   }
 }
 
 function drawPill(x, y, text, theme) {
-  ctx.font = '600 12px Inter, sans-serif';
-  const w = Math.min(280, ctx.measureText(text).width + 20);
-  const cx = Math.min(canvas.width - w - 16, Math.max(16, x));
-  const cy = Math.min(canvas.height - 36, Math.max(16, y));
-  ctx.fillStyle = theme.bg; ctx.strokeStyle = theme.border; ctx.lineWidth = 1.2;
-  roundRect(ctx, cx, cy, w, 28, 9, true, true);
-  ctx.fillStyle = theme.text; ctx.fillText(text, cx + 10, cy + 18);
+  ctx.font = '600 11.5px -apple-system, Inter, sans-serif';
+  const w = Math.min(260, ctx.measureText(text).width + 20);
+  const cx = Math.min(canvas.width - w - 20, Math.max(20, x));
+  const cy = Math.min(canvas.height - 34, Math.max(32, y));
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,0.35)'; ctx.shadowBlur = 10; ctx.shadowOffsetY = 3;
+  ctx.fillStyle = theme.bg; ctx.strokeStyle = theme.border; ctx.lineWidth = 1.1;
+  roundRect(ctx, cx, cy, w, 26, 8, true, true);
+  ctx.restore();
+  ctx.fillStyle = theme.text; ctx.fillText(text, cx + 10, cy + 17);
 }
 
 function drawCallout(text, theme) {
-  ctx.font = '500 13px Inter, sans-serif';
-  const maxW = 540;
+  ctx.font = '500 12.5px -apple-system, Inter, sans-serif';
+  const maxW = 560;
   const words = text.split(' ');
   const lines = []; let cur = '';
   for (const word of words) {
@@ -851,12 +858,15 @@ function drawCallout(text, theme) {
     else cur = test;
   }
   if (cur) lines.push(cur);
-  const h = 24 + lines.length * 20;
-  const x = (canvas.width - maxW) / 2, y = 496;
-  ctx.fillStyle = theme.bg; ctx.strokeStyle = theme.accent; ctx.lineWidth = 1.5;
-  roundRect(ctx, x, y, maxW, h, 13, true, true);
+  const h = 22 + lines.length * 19;
+  const x = (canvas.width - maxW) / 2, y = 510;
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,0.45)'; ctx.shadowBlur = 16; ctx.shadowOffsetY = 4;
+  ctx.fillStyle = theme.bg; ctx.strokeStyle = theme.accent; ctx.lineWidth = 1.4;
+  roundRect(ctx, x, y, maxW, h, 12, true, true);
+  ctx.restore();
   ctx.fillStyle = theme.text;
-  lines.forEach((l, i) => ctx.fillText(l, x + 16, y + 25 + i * 20));
+  lines.forEach((l, i) => ctx.fillText(l, x + 16, y + 23 + i * 19));
 }
 
 function roundRect(c, x, y, w, h, r, fill, stroke) {
@@ -874,9 +884,9 @@ function frame(now) {
 }
 
 syncState().then(() => {
-  pushLog('ready', 'imit8 v2 Studio connected to local FlowStore & OverlayState');
+  pushLog('ready', 'local FlowStore & OverlayState connected');
   requestAnimationFrame(frame);
-  setTimeout(() => runGuideDemo(), 500);
+  setTimeout(() => runGuideDemo(), 450);
 });
 </script>
 </body>

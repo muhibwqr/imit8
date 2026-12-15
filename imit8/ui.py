@@ -23,6 +23,7 @@ from PySide6.QtGui import (
     QIcon,
     QKeySequence,
     QPainter,
+    QPainterPath,
     QPalette,
     QPen,
     QPixmap,
@@ -76,28 +77,31 @@ def _style(glass: bool = False) -> str:
     :focus rule so keyboard navigation is visible.
     """
     accent = _accent()
-    card_bg = "rgba(24, 26, 34, 120)" if glass else "#14151a"
-    card_edge = "rgba(255, 255, 255, 0.14)" if glass else "#2c2f3a"
+    card_bg = "rgba(20, 22, 30, 140)" if glass else "#12141c"
+    card_edge = "rgba(255, 255, 255, 0.14)" if glass else "#272b38"
     return f"""
 #card {{ background: {card_bg}; border: 1px solid {card_edge}; border-radius: 20px; }}
-#prompt {{ color: #f5f6fa; font-size: 26px; border: none; background: transparent; }}
+#prompt {{
+    color: #f6f7fb; font-size: 24px; font-weight: 500;
+    border: none; background: transparent; padding: 4px 2px;
+}}
 #prompt:focus {{ border: none; }}
-#hint {{ color: rgba(235, 238, 250, 0.45); font-size: 12px; }}
-#status {{ color: rgba(235, 238, 250, 0.62); font-size: 13px; }}
+#hint {{ color: rgba(235, 238, 250, 0.42); font-size: 11px; }}
+#status {{ color: rgba(235, 238, 250, 0.72); font-size: 13px; }}
 QPushButton#chip {{
-    color: #f0f2fa; background: rgba(255, 255, 255, 0.07);
-    border: 1px solid rgba(255, 255, 255, 0.13);
-    border-radius: 9px; padding: 8px 12px; font-size: 13px; text-align: left;
+    color: #eef1fa; background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.10);
+    border-radius: 10px; padding: 9px 13px; font-size: 13px; text-align: left;
 }}
 QPushButton#chip:hover {{
-    background: rgba(255, 255, 255, 0.12); border-color: rgba(255, 255, 255, 0.28);
+    background: rgba(255, 255, 255, 0.10); border-color: rgba(255, 255, 255, 0.24);
 }}
-QPushButton#chip:focus {{ border: 1px solid {accent}; background: rgba(255, 255, 255, 0.12); }}
+QPushButton#chip:focus {{ border: 1px solid {accent}; background: rgba(255, 255, 255, 0.10); }}
 #upcoming {{ color: rgba(235, 238, 250, 0.55); font-size: 12px; }}
 QPushButton#ghost {{
-    color: rgba(235, 238, 250, 0.72); background: transparent;
-    border: 1px solid rgba(255, 255, 255, 0.16);
-    border-radius: 8px; padding: 5px 11px; font-size: 12px;
+    color: rgba(235, 238, 250, 0.68); background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 8px; padding: 4px 10px; font-size: 11px; font-weight: 500;
 }}
 QPushButton#ghost:hover {{ background: rgba(255, 255, 255, 0.10); color: #f5f6fa; }}
 QPushButton#ghost:focus {{ border: 1px solid {accent}; }}
@@ -108,9 +112,9 @@ QPushButton#stop {{
 }}
 QPushButton#stop:hover {{ background: rgba(224, 85, 97, 0.26); }}
 QPushButton#pill {{
-    color: rgba(235, 238, 250, 0.65); background: rgba(255, 255, 255, 0.05);
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    border-radius: 11px; padding: 4px 12px; font-size: 12px; font-weight: 500;
+    color: rgba(235, 238, 250, 0.62); background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.10);
+    border-radius: 12px; padding: 5px 13px; font-size: 12px; font-weight: 600;
 }}
 QPushButton#pill:hover {{ background: rgba(255, 255, 255, 0.10); color: #f5f6fa; }}
 QPushButton#pill[active="true"] {{
@@ -786,6 +790,10 @@ class Spotlight(QWidget):
         super().resizeEvent(event)
         if self._glass:
             _apply_vibrancy(self)  # keep the rounded material mask in sync
+        else:
+            path = QPainterPath()
+            path.addRoundedRect(0, 0, self.width(), self.height(), 20, 20)
+            self.setMask(QRegion(path.toFillPolygon().toPolygon()))
 
     def refresh_flows(self) -> None:
         while self.chips.count():
