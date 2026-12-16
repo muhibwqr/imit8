@@ -902,6 +902,10 @@ class Agent:
                 on_event(Event("error", str(exc)))
                 return Result("error", str(exc), steps, 0.0, trace)
 
+            if not self._steering.empty():
+                # Discard stale reply generated before a live redirect arrived.
+                continue
+
             calls = message.get("tool_calls") or []
             if not calls:
                 text = (message.get("content") or "").strip()

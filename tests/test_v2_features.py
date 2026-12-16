@@ -386,3 +386,35 @@ def test_semantic_click_picks_nearest_duplicate_control(tmp_path):
     res = agent.replay(flow, elements_fn=lambda: ("App", live))
     assert res.status == "success"
     assert pressed == [(102, 405)]
+
+
+def test_live_steer_during_model_call_discards_stale_done_and_actions(tmp_path):
+    comp = FakeComputer()
+    agent_holder: list[Agent] = []
+
+    class SteerMidFlightClient(ScriptedClient):
+        def complete(self, messages, tools=None, timeout=120.0):
+            resp = super().complete(messages, tools=tools, timeout=timeout)
+            if len(self.calls) == 1:
+                # User redirects while first model request was in flight
+                agent_holder[0].steer("press escape instead")
+            return resp
+
+    client = SteerMidFlightClient(
+        [
+            _tool_call("done", {"success": True, "summary": "stale done"}),
+            _tool_call("key", {"keys": "escape"}),
+            _tool_call("done", {"success": True, "summary": "followed steer"}),
+        ]
+    )
+    agent = Agent(
+        config=Config(api_key="k", verify_done=False),
+        computer=comp,
+        client=client,
+        store=FlowStore(tmp_path / "flows.sqlite"),
+    )
+    agent_holder.append(agent)
+    res = agent.run("original task")
+    assert res.status == "success"
+    assert res.summary == "followed steer"
+    assert comp.actions == [("key", "escape")]
