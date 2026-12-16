@@ -80,6 +80,33 @@ VERIFY_PROMPT = (
 
 MAX_IMAGES = 3
 
+_TAKEOVER_CHECK_ACTIONS = {
+    "click",
+    "click_at",
+    "click_element",
+    "double_click",
+    "right_click",
+    "move",
+    "drag",
+    "scroll",
+    "type_text",
+    "key",
+    "press_key",
+    "hotkey",
+    "batch",
+}
+_TAKEOVER_CURSOR_ACTIONS = {
+    "click",
+    "click_at",
+    "click_element",
+    "double_click",
+    "right_click",
+    "move",
+    "drag",
+    "scroll",
+    "batch",
+}
+
 
 @dataclass
 class Event:
@@ -867,6 +894,10 @@ class Agent:
         verified = False
         fresh_screenshot = False
         fallback_used = False
+        if self.config.takeover_pause:
+            pos_fn = getattr(self.computer, "cursor_position", None)
+            if callable(pos_fn):
+                self.takeover.record_agent_pos(pos_fn())
         while steps < self.config.max_steps:
             if self._stop:
                 return Result("stopped", "Stopped by user", steps, 0.0, trace)
@@ -950,18 +981,7 @@ class Agent:
                     on_event(Event("done", summary or status, {"status": status}))
                     return Result(status, summary, steps, 0.0, trace)
 
-                if self.config.takeover_pause and name in {
-                    "click",
-                    "double_click",
-                    "right_click",
-                    "move",
-                    "drag",
-                    "scroll",
-                    "type_text",
-                    "key",
-                    "press_key",
-                    "hotkey",
-                }:
+                if self.config.takeover_pause and name in _TAKEOVER_CHECK_ACTIONS:
                     pos_fn = getattr(self.computer, "cursor_position", None)
                     if callable(pos_fn):
                         self.takeover.wait_if_taken_over(
@@ -977,14 +997,7 @@ class Agent:
                     override = self._apply(name, args)
                     observation = "ok"
                     pos_fn = getattr(self.computer, "cursor_position", None)
-                    if callable(pos_fn) and name in {
-                        "click",
-                        "double_click",
-                        "right_click",
-                        "move",
-                        "drag",
-                        "scroll",
-                    }:
+                    if callable(pos_fn) and name in _TAKEOVER_CURSOR_ACTIONS:
                         self.takeover.record_agent_pos(pos_fn())
                 except Exception as exc:  # noqa: BLE001 - surfaced back to the model
                     override = None
@@ -1069,6 +1082,7 @@ class Agent:
         elif name == "batch":
             tag = self._screen_tag()
             executed: list[dict[str, Any]] = []
+            pos_fn = getattr(self.computer, "cursor_position", None)
             for sub in args.get("actions", [])[:30]:
                 if self._stop or (not self._replaying and not self._steering.empty()):
                     break
@@ -1077,7 +1091,25 @@ class Agent:
                 sub_name = sub.get("name")
                 if sub_name in {"batch", "done", "_scope"}:
                     continue
+                if (
+                    not self._replaying
+                    and self.config.takeover_pause
+                    and sub_name in _TAKEOVER_CHECK_ACTIONS
+                    and callable(pos_fn)
+                ):
+                    self.takeover.wait_if_taken_over(
+                        pos_fn, lambda: self._stop, on_event=self._active_sink
+                    )
+                    if self._stop:
+                        break
                 self._apply(sub_name, sub)
+                if (
+                    not self._replaying
+                    and self.config.takeover_pause
+                    and sub_name in _TAKEOVER_CURSOR_ACTIONS
+                    and callable(pos_fn)
+                ):
+                    self.takeover.record_agent_pos(pos_fn())
                 executed.append(sub)
                 # browser-use aborts the batch when the page changes — the
                 # plan's tail assumed an unchanged screen. Replays run fully.
