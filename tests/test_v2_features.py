@@ -418,3 +418,40 @@ def test_live_steer_during_model_call_discards_stale_done_and_actions(tmp_path):
     assert res.status == "success"
     assert res.summary == "followed steer"
     assert comp.actions == [("key", "escape")]
+    saved = agent.store.find("original task")
+    assert saved is not None and not saved.replayable
+
+
+def test_steered_run_does_not_overwrite_existing_flow_trace(tmp_path):
+    comp = FakeComputer()
+    store = FlowStore(tmp_path / "flows.sqlite")
+    orig_trace = [{"name": "key", "arguments": {"keys": "enter"}}]
+    store.record_run("export png", status="success", steps=1, duration=0.5, trace=orig_trace)
+    client = ScriptedClient(
+        [
+            _tool_call("key", {"keys": "escape"}),
+            _tool_call("done", {"success": True, "summary": "exported webp"}),
+        ]
+    )
+    agent = Agent(
+        config=Config(api_key="k", verify_done=False),
+        computer=comp,
+        client=client,
+        store=store,
+    )
+    # Queue steering after run starts by steering inside screenshot
+    steered_once = False
+    orig_shot = comp.screenshot
+
+    def shot_and_steer():
+        nonlocal steered_once
+        if not steered_once:
+            steered_once = True
+            agent.steer("export webp instead")
+        return orig_shot()
+
+    comp.screenshot = shot_and_steer
+    res = agent.run("export png")
+    assert res.status == "success"
+    saved = store.find("export png")
+    assert saved is not None and saved.trace == orig_trace

@@ -234,6 +234,7 @@ class Agent:
     ) -> Result:
         """Run a task with the model in the loop, then record it as a flow."""
         self._stop = False
+        self._was_steered = False
         self._clear_steering()
         self._active_sink = on_event
         started = time.time()
@@ -249,7 +250,7 @@ class Agent:
                 duration=result.duration,
                 mode=result.mode,
                 summary=result.summary,
-                trace=result.trace,
+                trace=None if self._was_steered else result.trace,
             )
             self._emit_flow_badge(flow, on_event)
             return result
@@ -871,6 +872,7 @@ class Agent:
                 return Result("stopped", "Stopped by user", steps, 0.0, trace)
             steers = self._pop_steering()
             if steers:
+                self._was_steered = True
                 verified = False
                 joined = " | ".join(steers)
                 on_event(Event("steer", f"steered: {joined}", {"instructions": steers}))
