@@ -134,7 +134,12 @@ class StudioBackend:
                 "flows": [
                     {
                         **api.flow_dict(f),
-                        "trace": f.trace or [],
+                        "ax_target_count": sum(
+                            1
+                            for step in (f.trace or [])
+                            if isinstance(step.get("arguments"), dict)
+                            and step["arguments"].get("label")
+                        ),
                     }
                     for f in self.flows.all_flows()
                 ],
@@ -502,7 +507,7 @@ async function syncState() {
   data.flows.slice(0, 4).forEach(f => {
     const div = document.createElement('div');
     div.className = 'flow';
-    const axCount = (f.trace || []).filter(t => t.arguments && t.arguments.label).length;
+    const axCount = f.ax_target_count || 0;
     div.innerHTML = `
       <div>
         <div class="flow-name">↻ ${f.task}</div>

@@ -289,7 +289,9 @@ def test_studio_backend_state_settings_annotate_and_steer(tmp_path):
         schedules=ScheduleStore(tmp_path / "sched.sqlite"),
     )
     state = backend.state_dict()
-    assert len(state["flows"]) == 3  # sample flows seeded
+    assert len(state["flows"]) == 3  # sample flows shown when DB is empty
+    assert all("trace" not in f for f in state["flows"])
+    assert state["flows"][0]["ax_target_count"] >= 1
     assert "imit8_guide" in state["mcp_tools"]
 
     updated = backend.update_settings(
