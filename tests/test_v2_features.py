@@ -283,13 +283,15 @@ def test_api_guide_and_mcp_tool_registered(tmp_path):
 
 
 def test_studio_backend_state_settings_annotate_and_steer(tmp_path):
+    store = FlowStore(tmp_path / "flows.sqlite")
     backend = StudioBackend(
         config=Config(api_key=""),
-        flows=FlowStore(tmp_path / "flows.sqlite"),
+        flows=store,
         schedules=ScheduleStore(tmp_path / "sched.sqlite"),
     )
+    assert store.all_flows() == []  # demo flows must never pollute real FlowStore
     state = backend.state_dict()
-    assert len(state["flows"]) == 3  # sample flows shown when DB is empty
+    assert len(state["flows"]) == 3  # display-only sample flows shown when DB is empty
     assert all("trace" not in f for f in state["flows"])
     assert state["flows"][0]["ax_target_count"] >= 1
     assert "imit8_guide" in state["mcp_tools"]

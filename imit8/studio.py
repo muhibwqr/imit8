@@ -39,71 +39,49 @@ class StudioBackend:
         self.mode = "act"
         self.events: list[dict[str, Any]] = []
         self._lock = threading.RLock()
-        self._ensure_sample_flows()
+        self._sample_flows = self._build_sample_flows()
 
-    def _ensure_sample_flows(self) -> None:
-        """Seed realistic flows if the DB is brand-new so the studio isn't empty."""
-        if self.flows.all_flows():
-            return
-        samples = [
-            (
-                "open spotify and play lofi",
-                1.4,
-                [
-                    {"name": "launch", "arguments": {"name": "Spotify"}},
-                    {
-                        "name": "click_at",
-                        "arguments": {
-                            "x": 210, "y": 148, "role": "AXTextField", "label": "Search"
-                        },
-                    },
-                    {"name": "type_text", "arguments": {"text": "lofi hip hop"}},
-                    {"name": "key", "arguments": {"keys": "enter"}},
-                    {
-                        "name": "click_at",
-                        "arguments": {
-                            "x": 388, "y": 292, "role": "AXButton", "label": "Play"
-                        },
-                    },
-                ],
-                4,
-            ),
-            (
-                "export figma frame as 2x png",
-                0.8,
-                [
-                    {"name": "launch", "arguments": {"name": "Figma"}},
-                    {
-                        "name": "click_at",
-                        "arguments": {
-                            "x": 790, "y": 420, "role": "AXButton", "label": "Export Frame"
-                        },
-                    },
-                ],
-                3,
-            ),
-            (
-                "file a github issue from clipboard",
-                2.1,
-                [
-                    {"name": "launch", "arguments": {"name": "https://github.com/muhibwqr/imit8/issues/new"}},
-                    {
-                        "name": "click_at",
-                        "arguments": {
-                            "x": 320, "y": 230, "role": "AXTextField", "label": "Title"
-                        },
-                    },
-                    {"name": "key", "arguments": {"keys": "cmd+v"}},
-                ],
-                2,
-            ),
+    @staticmethod
+    def _build_sample_flows() -> list[dict[str, Any]]:
+        """Display-only sample flows shown when the real FlowStore is empty."""
+        return [
+            {
+                "id": -1,
+                "task": "open spotify and play lofi",
+                "run_count": 4,
+                "success_count": 4,
+                "badge": "4× · 1.4s",
+                "replayable": False,
+                "avg_duration": 1.4,
+                "last_run_at": None,
+                "ax_target_count": 2,
+                "demo": True,
+            },
+            {
+                "id": -2,
+                "task": "export figma frame as 2x png",
+                "run_count": 3,
+                "success_count": 3,
+                "badge": "3× · 0.8s",
+                "replayable": False,
+                "avg_duration": 0.8,
+                "last_run_at": None,
+                "ax_target_count": 1,
+                "demo": True,
+            },
+            {
+                "id": -3,
+                "task": "file a github issue from clipboard",
+                "run_count": 2,
+                "success_count": 2,
+                "badge": "2× · 2.1s",
+                "replayable": False,
+                "avg_duration": 2.1,
+                "last_run_at": None,
+                "ax_target_count": 1,
+                "demo": True,
+            },
         ]
-        for task, dur, trace, count in samples:
-            for _ in range(count):
-                self.flows.record_run(
-                    task, status="success", steps=len(trace), duration=dur,
-                    mode="agent", summary="recorded", trace=trace,
-                )
 
     def log_event(self, kind: str, text: str, data: dict[str, Any] | None = None) -> dict[str, Any]:
         entry = {
@@ -120,6 +98,23 @@ class StudioBackend:
     def state_dict(self) -> dict[str, Any]:
         with self._lock:
             self.overlay.tick(dt=0.05)
+            real_flows = self.flows.all_flows()
+            flows_payload = (
+                [
+                    {
+                        **api.flow_dict(f),
+                        "ax_target_count": sum(
+                            1
+                            for step in (f.trace or [])
+                            if isinstance(step.get("arguments"), dict)
+                            and step["arguments"].get("label")
+                        ),
+                    }
+                    for f in real_flows
+                ]
+                if real_flows
+                else list(self._sample_flows)
+            )
             return {
                 "mode": self.mode,
                 "cursor_speed": self.config.cursor_speed,
@@ -131,18 +126,7 @@ class StudioBackend:
                 "model": self.config.model,
                 "has_api_key": bool(self.config.api_key),
                 "overlay": self.overlay.snapshot(),
-                "flows": [
-                    {
-                        **api.flow_dict(f),
-                        "ax_target_count": sum(
-                            1
-                            for step in (f.trace or [])
-                            if isinstance(step.get("arguments"), dict)
-                            and step["arguments"].get("label")
-                        ),
-                    }
-                    for f in self.flows.all_flows()
-                ],
+                "flows": flows_payload,
                 "schedules": api.schedules(store=self.schedules),
                 "mcp_tools": [t["name"] for t in mcp.TOOLS],
                 "events": list(self.events[-20:]),
