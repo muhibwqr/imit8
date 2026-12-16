@@ -329,7 +329,6 @@ class MonitorEngine:
             api_key=self.config.api_key,
             model=model,
             base_url=self.config.base_url,
-            timeout=self.config.timeout,
         )
         return OpenRouterClient(cfg)
 

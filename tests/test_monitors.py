@@ -103,3 +103,12 @@ def test_monitor_api_and_mcp_registration(tmp_path):
     names = {t["name"] for t in mcp.TOOLS}
     assert "imit8_monitor_add" in names
     assert "imit8_monitor_alerts" in names
+
+
+def test_monitor_engine_get_client_builds_openrouter_client(tmp_path):
+    store = MonitorStore(tmp_path / "m.sqlite")
+    cfg = Config(api_key="test-key", monitor_model="google/gemini-3.8-flash")
+    engine = MonitorEngine(store=store, config=cfg, computer=object())
+    client = engine._get_client()
+    assert client.config.api_key == "test-key"
+    assert client.config.model == "google/gemini-3.8-flash"
