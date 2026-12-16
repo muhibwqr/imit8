@@ -349,3 +349,40 @@ def test_replay_recovery_preserves_executed_prefix_in_saved_trace(tmp_path):
     assert [a["name"] for a in saved.trace] == ["click", "key"]
     assert saved.trace[0]["arguments"] == {"x": 10, "y": 20}
     assert saved.trace[1]["arguments"] == {"keys": "enter"}
+
+
+def test_semantic_click_picks_nearest_duplicate_control(tmp_path):
+    comp = FakeComputer()
+    store = FlowStore(tmp_path / "flows.sqlite")
+    flow = store.record_run(
+        "delete second row",
+        status="success",
+        steps=1,
+        duration=0.5,
+        trace=[
+            {
+                "name": "click_at",
+                "arguments": {"x": 100, "y": 400, "role": "AXButton", "label": "Delete"},
+            }
+        ],
+    )
+    pressed: list[tuple[int, int]] = []
+
+    class FakeEl(Element):
+        def press(self) -> bool:
+            pressed.append((self.x, self.y))
+            return True
+
+    live = [
+        FakeEl(index=0, role="AXButton", label="Delete", x=100, y=100),
+        FakeEl(index=1, role="AXButton", label="Delete", x=102, y=405),
+    ]
+    agent = Agent(
+        config=Config(api_key="k"),
+        computer=comp,
+        client=ScriptedClient([]),
+        store=store,
+    )
+    res = agent.replay(flow, elements_fn=lambda: ("App", live))
+    assert res.status == "success"
+    assert pressed == [(102, 405)]

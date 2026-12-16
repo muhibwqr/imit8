@@ -545,14 +545,23 @@ class Agent:
             return False
         want_label = (args.get("label") or "").strip().lower()
         want_role = (args.get("role") or "").strip()
-        match = None
-        for el in live:
-            if want_label and el.label.strip().lower() == want_label:
-                if not want_role or el.role == want_role:
-                    match = el
-                    break
-        if match is None:
+        candidates = [
+            el
+            for el in live
+            if want_label
+            and el.label.strip().lower() == want_label
+            and (not want_role or el.role == want_role)
+        ]
+        if not candidates:
             return False
+        rx, ry = args.get("x"), args.get("y")
+        if rx is not None and ry is not None:
+            match = min(
+                candidates,
+                key=lambda el: (el.x - float(rx)) ** 2 + (el.y - float(ry)) ** 2,
+            )
+        else:
+            match = candidates[0]
         if match.press():
             time.sleep(self.computer.action_delay)
         else:
