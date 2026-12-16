@@ -224,14 +224,21 @@ class Agent:
         return items
 
     # --- public API --------------------------------------------------------
-    def run(self, task: str, on_event: EventSink = _noop, context: str = "") -> Result:
+    def run(
+        self,
+        task: str,
+        on_event: EventSink = _noop,
+        context: str = "",
+        *,
+        trace_prefix: list[dict[str, Any]] | None = None,
+    ) -> Result:
         """Run a task with the model in the loop, then record it as a flow."""
         self._stop = False
         self._clear_steering()
         self._active_sink = on_event
         started = time.time()
         try:
-            pre = self._pre_actions(task, on_event)
+            pre = list(trace_prefix) if trace_prefix else self._pre_actions(task, on_event)
             result = self._agent_loop(task, on_event, context)
             result.trace = pre + result.trace
             result.duration = time.time() - started
@@ -458,6 +465,7 @@ class Agent:
         started = time.time()
         steps = 0
         healed_hits = 0
+        executed: list[dict[str, Any]] = []
         previous_scope = self.computer.scope
         self._replaying = True
         try:
@@ -469,12 +477,14 @@ class Agent:
                     continue
                 if name == "_scope":
                     self._apply(name, args)
+                    executed.append(action)
                     continue
                 on_event(Event("action", _describe(name, args), {"name": name, "arguments": args}))
                 try:
                     if name == "click_at" and (args.get("label") or args.get("role")):
                         if self._semantic_click(args, elements_fn, on_event):
                             healed_hits += 1
+                            executed.append(action)
                             steps += 1
                             continue
                     self._apply(name, args)
@@ -490,8 +500,10 @@ class Agent:
                                 f"Replay of flow #{flow.id} failed at step {steps + 1} "
                                 f"({name}: {exc}). Finish the task from the current screen."
                             ),
+                            trace_prefix=executed,
                         )
                     raise
+                executed.append(action)
                 steps += 1
         finally:
             self._replaying = False
