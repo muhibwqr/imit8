@@ -188,6 +188,53 @@ def test_freehand_path_and_sticky_note_annotations(tmp_path):
     assert note.to_dict()["kind"] == "note"
 
 
+def test_parallel_done_verify_flushes_remaining_tool_calls(tmp_path):
+    comp = FakeComputer()
+    client = FakeClient(
+        [
+            {
+                "tool_calls": [
+                    {
+                        "id": "d1",
+                        "function": {
+                            "name": "done",
+                            "arguments": json.dumps({"success": True, "summary": "all set"}),
+                        },
+                    },
+                    {
+                        "id": "k2",
+                        "function": {"name": "key", "arguments": json.dumps({"keys": "enter"})},
+                    },
+                ]
+            },
+            {
+                "tool_calls": [
+                    {
+                        "id": "d2",
+                        "function": {
+                            "name": "done",
+                            "arguments": json.dumps({"success": True, "summary": "verified"}),
+                        },
+                    }
+                ]
+            },
+        ]
+    )
+    agent = Agent(
+        config=Config(api_key="sk-test", verify_done=True),
+        computer=comp,
+        client=client,
+        store=FlowStore(tmp_path / "flows.db"),
+        memory=MemoryStore(tmp_path / "mem.json"),
+    )
+    res = agent.run("verify parallel done")
+    assert res.status == "success"
+    second_call_msgs = client.seen_messages[1]
+    tool_ids = [m["tool_call_id"] for m in second_call_msgs if m.get("role") == "tool"]
+    assert tool_ids == ["d1", "k2"]
+    assert comp.actions == []
+
+
 def test_cli_parses_memory_doctor_and_model_speed():
     parser = build_parser()
     assert parser.parse_args(["doctor"]).command == "doctor"

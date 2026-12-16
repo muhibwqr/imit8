@@ -910,7 +910,7 @@ class Agent:
                 continue
 
             messages.append({"role": "assistant", "tool_calls": calls, "content": None})
-            for call in calls:
+            for idx, call in enumerate(calls):
                 if self._stop:
                     return Result("stopped", "Stopped by user", steps, 0.0, trace)
                 name = call["function"]["name"]
@@ -930,6 +930,14 @@ class Agent:
                                 "content": "not accepted yet — verify against a fresh screenshot",
                             }
                         )
+                        for rest in calls[idx + 1 :]:
+                            messages.append(
+                                {
+                                    "role": "tool",
+                                    "tool_call_id": rest.get("id", ""),
+                                    "content": "skipped pending done verification",
+                                }
+                            )
                         self._append_screenshot(messages, VERIFY_PROMPT)
                         break
                     status = "success" if success else "failed"
