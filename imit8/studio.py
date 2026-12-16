@@ -508,13 +508,21 @@ async function syncState() {
     const div = document.createElement('div');
     div.className = 'flow';
     const axCount = f.ax_target_count || 0;
-    div.innerHTML = `
-      <div>
-        <div class="flow-name">↻ ${f.task}</div>
-        <div class="flow-meta">${f.badge} · ${f.avg_duration}s · ${axCount} AX targets</div>
-      </div>
-      <button class="btn" onclick="runHealDemo('${f.task.replace(/'/g,'')}')">Replay</button>
-    `;
+    const info = document.createElement('div');
+    const nameEl = document.createElement('div');
+    nameEl.className = 'flow-name';
+    nameEl.textContent = '↻ ' + f.task;
+    const metaEl = document.createElement('div');
+    metaEl.className = 'flow-meta';
+    metaEl.textContent = `${f.badge} · ${f.avg_duration}s · ${axCount} AX targets`;
+    info.appendChild(nameEl);
+    info.appendChild(metaEl);
+    const btn = document.createElement('button');
+    btn.className = 'btn';
+    btn.textContent = 'Replay';
+    btn.addEventListener('click', () => runHealDemo(f.task));
+    div.appendChild(info);
+    div.appendChild(btn);
     list.appendChild(div);
   });
 }
