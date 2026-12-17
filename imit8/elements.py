@@ -75,8 +75,6 @@ def frontmost_elements(limit: int = MAX_ELEMENTS) -> tuple[str, list[Element]]:
         from ApplicationServices import (  # noqa: PLC0415 - macOS-only
             AXUIElementCopyAttributeValue,
             AXUIElementCreateApplication,
-        )
-        from Quartz import (  # noqa: PLC0415 - macOS-only
             AXValueGetValue,
             kAXValueCGPointType,
             kAXValueCGSizeType,

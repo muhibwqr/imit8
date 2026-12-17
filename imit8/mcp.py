@@ -30,6 +30,19 @@ TOOLS: list[dict[str, Any]] = [
         },
     },
     {
+        "name": "imit8_guide",
+        "description": (
+            "Guide mode (Clicky + Skydive): inspect the user's screen, answer a question, "
+            "and return visual overlay annotations (point/circle/arrow/callout) without "
+            "touching their mouse or keyboard."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {"question": {"type": "string"}},
+            "required": ["question"],
+        },
+    },
+    {
         "name": "imit8_replay",
         "description": "Replay a recorded flow by id — no model calls, sub-second.",
         "inputSchema": {
@@ -95,10 +108,35 @@ TOOLS: list[dict[str, Any]] = [
             "required": ["schedule_id", "enabled"],
         },
     },
+    {
+        "name": "imit8_monitor_add",
+        "description": "Add a background screen/app monitor (e.g. watch Slack for deploy alerts).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "condition": {"type": "string"},
+                "target_app": {"type": "string"},
+                "interval_seconds": {"type": "integer"},
+            },
+            "required": ["condition"],
+        },
+    },
+    {
+        "name": "imit8_monitor_alerts",
+        "description": "Fetch unread background monitor alerts (same briefing shown on Caps Lock).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "unread_only": {"type": "boolean"},
+                "mark_read": {"type": "boolean"},
+            },
+        },
+    },
 ]
 
 HANDLERS: dict[str, Callable[..., Any]] = {
     "imit8_run": lambda task: api.run(task),
+    "imit8_guide": lambda question: api.guide(question),
     "imit8_replay": lambda flow_id: api.replay(flow_id),
     "imit8_flows": api.flows,
     "imit8_forget": lambda flow_id: api.forget(flow_id),
@@ -109,6 +147,12 @@ HANDLERS: dict[str, Callable[..., Any]] = {
     "imit8_unschedule": lambda schedule_id: api.unschedule(schedule_id),
     "imit8_set_schedule_enabled": lambda schedule_id, enabled: api.set_enabled(
         schedule_id, enabled
+    ),
+    "imit8_monitor_add": lambda condition, target_app="", interval_seconds=30: api.add_monitor(
+        condition, target_app=target_app, interval_seconds=interval_seconds
+    ),
+    "imit8_monitor_alerts": lambda unread_only=True, mark_read=False: api.monitor_alerts(
+        unread_only=unread_only, mark_read=mark_read
     ),
 }
 
