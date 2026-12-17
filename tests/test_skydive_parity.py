@@ -295,6 +295,70 @@ def test_takeover_guard_checks_click_element_and_batch_on_fresh_run(tmp_path):
     assert any(e.kind == "info" and "resuming" in e.text for e in events)
 
 
+def test_batch_trailing_key_does_not_mask_user_mouse_movement(tmp_path):
+    class MovingCursorComputer(FakeComputer):
+        def __init__(self) -> None:
+            super().__init__()
+            self.pos = (100, 100)
+
+        def cursor_position(self) -> tuple[int, int]:
+            return self.pos
+
+        def key(self, keys: str) -> None:
+            super().key(keys)
+            # Simulate user moving the mouse during a non-pointer batch sub-action
+            self.pos = (500, 500)
+
+    comp = MovingCursorComputer()
+    client = FakeClient(
+        [
+            {
+                "tool_calls": [
+                    {
+                        "id": "b1",
+                        "function": {
+                            "name": "batch",
+                            "arguments": json.dumps(
+                                {"actions": [{"name": "key", "keys": "enter"}]}
+                            ),
+                        },
+                    },
+                    {
+                        "id": "c2",
+                        "function": {
+                            "name": "click",
+                            "arguments": json.dumps({"x": 10, "y": 10}),
+                        },
+                    },
+                ]
+            },
+            {
+                "tool_calls": [
+                    {
+                        "id": "d1",
+                        "function": {
+                            "name": "done",
+                            "arguments": json.dumps({"success": True, "summary": "done"}),
+                        },
+                    }
+                ]
+            },
+        ]
+    )
+    agent = Agent(
+        config=Config(api_key="sk-test", verify_done=False, takeover_pause=True),
+        computer=comp,
+        client=client,
+        store=FlowStore(tmp_path / "flows.db"),
+        memory=MemoryStore(tmp_path / "mem.json"),
+    )
+    agent.takeover = TakeoverGuard(threshold_px=35.0, idle_resume_seconds=0.01, poll_interval=0.005)
+    events: list[Event] = []
+    res = agent.run("batch then click", on_event=events.append)
+    assert res.status == "success"
+    assert any(e.kind == "info" and "paused" in e.text for e in events)
+
+
 def test_cli_parses_memory_doctor_and_model_speed():
     parser = build_parser()
     assert parser.parse_args(["doctor"]).command == "doctor"

@@ -104,7 +104,6 @@ _TAKEOVER_CURSOR_ACTIONS = {
     "move",
     "drag",
     "scroll",
-    "batch",
 }
 
 
