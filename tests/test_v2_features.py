@@ -455,3 +455,51 @@ def test_steered_run_does_not_overwrite_existing_flow_trace(tmp_path):
     assert res.status == "success"
     saved = store.find("export png")
     assert saved is not None and saved.trace == orig_trace
+
+
+def test_scoped_replay_recovery_keeps_scope_active_and_deduplicates_scope_entry(tmp_path):
+    scopes_seen: list[object] = []
+
+    class ScopedFailingComputer(FakeComputer):
+        def screenshot(self) -> Screenshot:
+            scopes_seen.append(self.scope)
+            return super().screenshot()
+
+        def key(self, keys):
+            if keys == "broken_key":
+                raise RuntimeError("drift")
+            super().key(keys)
+
+    comp = ScopedFailingComputer()
+    store = FlowStore(tmp_path / "flows.sqlite")
+    flow = store.record_run(
+        "scoped task",
+        status="success",
+        steps=2,
+        duration=1.0,
+        trace=[
+            {"name": "_scope", "arguments": {"region": [10, 20, 300, 200], "app": "Figma"}},
+            {"name": "click", "arguments": {"x": 50, "y": 60}},
+            {"name": "key", "arguments": {"keys": "broken_key"}},
+        ],
+    )
+    client = ScriptedClient(
+        [
+            _tool_call("click", {"x": 80, "y": 90}),
+            _tool_call("done", {"success": True, "summary": "recovered in scope"}),
+        ]
+    )
+    agent = Agent(
+        config=Config(api_key="k", verify_done=False),
+        computer=comp,
+        client=client,
+        store=store,
+    )
+    res = agent.replay(flow, self_heal=True)
+    assert res.status == "success"
+    assert scopes_seen and scopes_seen[0] is not None
+    assert scopes_seen[0].bounds() == (10, 20, 300, 200)
+    assert comp.scope is None  # restored in finally
+    saved = store.find("scoped task")
+    assert saved is not None
+    assert [a["name"] for a in saved.trace] == ["_scope", "click", "click"]

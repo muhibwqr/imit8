@@ -268,6 +268,8 @@ class Agent:
         try:
             pre = list(trace_prefix) if trace_prefix else self._pre_actions(task, on_event)
             result = self._agent_loop(task, on_event, context)
+            if trace_prefix and any(a.get("name") == "_scope" for a in trace_prefix):
+                result.trace = [a for a in result.trace if a.get("name") != "_scope"]
             result.trace = pre + result.trace
             result.duration = time.time() - started
             flow = self.store.record_run(
@@ -520,7 +522,6 @@ class Agent:
                     if heal and not self._stop:
                         on_event(Event("info", f"replay drifted ({exc}) — self-healing with agent"))
                         self._replaying = False
-                        self.computer.scope = previous_scope
                         return self.run(
                             flow.task,
                             on_event,
